@@ -7,6 +7,7 @@ struct InspectorPanelView: View {
     @State private var tagsDraft: String = ""
     @State private var notesDraft: String = ""
     @State private var linkDraft: String = ""
+    @State private var textContentDraft: String = ""
 
     private var activeElement: CanvasElement? {
         store.selectedElements.first
@@ -42,6 +43,7 @@ struct InspectorPanelView: View {
         tagsDraft = first?.tags.joined(separator: ", ") ?? ""
         notesDraft = first?.notes ?? ""
         linkDraft = first?.linkURL ?? ""
+        textContentDraft = first?.text ?? ""
     }
 
     // MARK: - Canvas Background & Theme Studio
@@ -481,6 +483,24 @@ struct InspectorPanelView: View {
                     .labelsHidden()
                 }
 
+                // Direct Text Box Editor in Inspector (for users who prefer a dedicated side text box!)
+                if store.selectedIDs.count == 1 && active.kind != .table && active.kind != .freehand {
+                    sectionLabel("文字内容（实时同步到画布）")
+                    TextEditor(text: $textContentDraft)
+                        .font(.system(size: 12.5))
+                        .frame(height: 54)
+                        .padding(4)
+                        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+                        .onChange(of: textContentDraft) { _, newVal in
+                            if active.text != newVal {
+                                store.updateElement(id: active.id, recordUndo: false) { $0.text = newVal }
+                                if active.kind == .mindMapNode {
+                                    store.relayoutMindMap(containing: active.id)
+                                }
+                            }
+                        }
+                }
+
                 // Typography
                 sectionLabel("字体与排版")
                 HStack(spacing: 6) {
@@ -495,6 +515,18 @@ struct InspectorPanelView: View {
                     .labelsHidden()
                     .controlSize(.small)
 
+                    Button {
+                        store.toggleSelectedBold()
+                    } label: {
+                        Text("B")
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(width: 24, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(active.isBold ? Color.accentColor : Color.primary.opacity(0.07)))
+                            .foregroundStyle(active.isBold ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("加粗 (⌘B)")
+
                     Picker("", selection: Binding(
                         get: { active.textAlignment },
                         set: { al in store.updateSelectedElements { $0.textAlignment = al } }
@@ -505,7 +537,7 @@ struct InspectorPanelView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(width: 84)
+                    .frame(width: 78)
                 }
 
                 HStack {
@@ -515,14 +547,14 @@ struct InspectorPanelView: View {
                     Slider(
                         value: Binding(
                             get: { active.fontSize },
-                            set: { v in store.updateSelectedElements(recordUndo: false) { $0.fontSize = v } }
+                            set: { v in store.setSelectedFontSize(v) }
                         ),
-                        in: 10...36,
+                        in: 10...72,
                         step: 1
                     )
                     Text("\(Int(active.fontSize))")
                         .font(.caption.monospacedDigit())
-                        .frame(width: 26, alignment: .trailing)
+                        .frame(width: 28, alignment: .trailing)
                 }
             }
 

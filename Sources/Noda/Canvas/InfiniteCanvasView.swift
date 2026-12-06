@@ -19,7 +19,13 @@ struct InfiniteCanvasView: NSViewRepresentable {
         _ = store.document.background
         _ = store.document.themePreset
         _ = store.document.activePageID
+        _ = store.pendingInlineEditID
         nsView.store = store
+        if let pending = store.pendingInlineEditID {
+            store.pendingInlineEditID = nil
+            nsView.triggerInlineEdit(for: pending)
+        }
+        nsView.syncInlineEditorTypography()
         nsView.needsDisplay = true
     }
 }
@@ -32,7 +38,7 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         case none
         case panning(lastScreen: CGPoint)
         case moving(lastWorld: Point2D, didPushUndo: Bool, clonedOnOption: Bool)
-        case resizingSingle(elementID: UUID, handle: ResizeHandle, initialFrame: Rect2D, startWorld: Point2D)
+        case resizingSingle(elementID: UUID, handle: ResizeHandle, initialFrame: Rect2D, initialFontSize: Double, startWorld: Point2D)
         case resizingGroup(handle: ResizeHandle, initialUnion: Rect2D, initialFrames: [UUID: Rect2D], startWorld: Point2D)
         case rotating(elementID: UUID, center: Point2D, startAngle: Double, initialRotation: Double)
         case resizingTableColumn(elementID: UUID, dividerIndex: Int, initialWeights: [Double], startWorldX: Double)
@@ -620,7 +626,7 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
                 let unlocked = store.selectedElements.filter { !$0.isLocked && !$0.kind.isConnector && $0.kind != .freehand }
                 if unlocked.count == 1, let only = unlocked.first {
                     store.pushUndoSnapshot()
-                    mode = .resizingSingle(elementID: only.id, handle: handle, initialFrame: only.frame, startWorld: world)
+                    mode = .resizingSingle(elementID: only.id, handle: handle, initialFrame: only.frame, initialFontSize: only.fontSize, startWorld: world)
                     return
                 } else if unlocked.count >= 2 {
                     store.pushUndoSnapshot()
@@ -679,18 +685,21 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         }
 
         if kind == .text {
-            let textEl = CanvasElement(
+            // Support BOTH click (auto 220x42 text box) AND click-and-drag (custom width text box)!
+            let textDraft = CanvasElement(
                 kind: .text,
-                frame: Rect2D(x: start.x, y: start.y - 12, width: 220, height: 34),
+                frame: Rect2D(x: start.x, y: start.y, width: 2, height: 2),
                 text: "",
-                fontSize: 18,
+                fontSize: max(store.defaultFontSize, 18),
+                isBold: store.defaultIsBold,
+                fontFamily: store.defaultFontFamily,
+                textAlignment: .left,
                 strokeColor: store.defaultStrokeColor,
                 fillColor: .clear,
                 zIndex: store.nextZIndex()
             )
-            store.addElement(textEl)
-            store.activeTool = .select
-            beginInlineEditing(for: textEl.id)
+            mode = .creating(draft: textDraft, startWorld: start)
+            needsDisplay = true
             return
         }
 
@@ -825,16 +834,27 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
             store.bumpRevision()
             needsDisplay = true
 
-        case .resizingSingle(let elementID, let handle, let initialFrame, let startWorld):
+        case .resizingSingle(let elementID, let handle, let initialFrame, let initialFontSize, let startWorld):
             let delta = Point2D(x: world.x - startWorld.x, y: world.y - startWorld.y)
             var updated = CanvasGeometryEngine.resizedRect(initial: initialFrame, handle: handle, delta: delta)
-            if event.modifierFlags.contains(.shift), initialFrame.width > 1, initialFrame.height > 1 {
-                let aspect = initialFrame.width / initialFrame.height
-                updated.height = updated.width / aspect
-            }
-            liveDimensionBadge = "\(Int(updated.width.rounded())) × \(Int(updated.height.rounded()))"
-            store.updateElement(id: elementID, recordUndo: false) { el in
-                el.frame = updated
+            let isCorner: Bool = (handle == .topLeft || handle == .topRight || handle == .bottomLeft || handle == .bottomRight)
+            if let existing = store.document.element(withID: elementID), existing.kind == .text, isCorner {
+                let scale = max(0.4, updated.height / max(initialFrame.height, 18))
+                let newFont = max(10, min(72, (initialFontSize * scale).rounded()))
+                liveDimensionBadge = "\(Int(newFont)) pt"
+                store.updateElement(id: elementID, recordUndo: false) { el in
+                    el.frame = updated
+                    el.fontSize = newFont
+                }
+            } else {
+                if event.modifierFlags.contains(.shift), initialFrame.width > 1, initialFrame.height > 1 {
+                    let aspect = initialFrame.width / initialFrame.height
+                    updated.height = updated.width / aspect
+                }
+                liveDimensionBadge = "\(Int(updated.width.rounded())) × \(Int(updated.height.rounded()))"
+                store.updateElement(id: elementID, recordUndo: false) { el in
+                    el.frame = updated
+                }
             }
             needsDisplay = true
 
@@ -963,6 +983,19 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
                 shouldCommit = draft.points.count >= 2
             } else if draft.kind.isConnector {
                 shouldCommit = (draft.points.first?.distance(to: draft.points.last ?? .zero) ?? 0) >= 8
+            } else if draft.kind == .text {
+                if draft.frame.width < 24 && draft.frame.height < 24 {
+                    draft.frame = Rect2D(x: draft.frame.x - 4, y: draft.frame.y - 16, width: 220, height: 42)
+                } else {
+                    draft.frame.width = max(draft.frame.width, 120)
+                    draft.frame.height = max(draft.frame.height, 38)
+                }
+                store.addElement(draft, recordUndo: true, select: true)
+                store.activeTool = .select
+                mode = .none
+                beginInlineEditing(for: draft.id)
+                needsDisplay = true
+                return
             } else {
                 if draft.frame.width < 12 && draft.frame.height < 12 {
                     let defaultW: Double = draft.kind == .stickyNote ? 184 : (draft.kind == .frame ? 340 : 164)
@@ -1093,6 +1126,66 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
 
     // MARK: - Borderless Seamless Inline Text Editor
 
+    func triggerInlineEdit(for elementID: UUID) {
+        if editingElementID == elementID {
+            window?.makeFirstResponder(inlineTextView)
+            return
+        }
+        beginInlineEditing(for: elementID)
+    }
+
+    func syncInlineEditorTypography() {
+        guard let id = editingElementID,
+              let textView = inlineTextView,
+              let element = store.document.element(withID: id) else { return }
+
+        let darkSystem = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let darkCanvas = store.document.resolvedBackgroundColor(systemDarkMode: darkSystem).isDarkColor
+
+        let scaledFontSize = max(11, element.fontSize * store.document.viewport.zoom)
+        let weight: NSFont.Weight = element.isBold ? .bold : .medium
+        let effectiveFamily: TextFontFamily = element.fontFamily == .auto
+            ? (store.document.renderStyle == .sketchy ? .handDrawn : .sans)
+            : element.fontFamily
+
+        let font: NSFont
+        switch effectiveFamily {
+        case .handDrawn:
+            let base = NSFont.systemFont(ofSize: scaledFontSize, weight: weight)
+            if let desc = base.fontDescriptor.withDesign(.rounded), let rounded = NSFont(descriptor: desc, size: scaledFontSize) {
+                font = rounded
+            } else {
+                font = base
+            }
+        case .mono:
+            font = NSFont.monospacedSystemFont(ofSize: scaledFontSize, weight: weight)
+        case .sans, .auto:
+            font = NSFont.systemFont(ofSize: scaledFontSize, weight: weight)
+        }
+        textView.font = font
+
+        if editingTableCell == nil {
+            switch element.textAlignment {
+            case .left: textView.alignment = .left
+            case .center: textView.alignment = .center
+            case .right: textView.alignment = .right
+            }
+        }
+
+        let filledLightCard = !element.fillColor.isClear && !element.fillColor.isDarkColor
+            && (element.fillStyle == .solid || store.document.renderStyle == .architectural || element.kind == .stickyNote)
+        let textCG: CGColor
+        if editingTableCell != nil {
+            textCG = NSColor.labelColor.cgColor
+        } else if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
+            textCG = CanvasColor.ink.cgColor(darkCanvas: false)
+        } else {
+            textCG = element.strokeColor.cgColor(darkCanvas: darkCanvas)
+        }
+        textView.textColor = NSColor(cgColor: textCG) ?? .labelColor
+        updateInlineEditorFrame()
+    }
+
     private func beginInlineEditing(for elementID: UUID, tableCell: (row: Int, col: Int)? = nil) {
         guard let element = store.document.element(withID: elementID) else { return }
         commitInlineEditing()
@@ -1101,22 +1194,24 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         editingTableCell = tableCell
         store.editingElementID = elementID
 
-        let darkSystem = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let darkCanvas = store.document.resolvedBackgroundColor(systemDarkMode: darkSystem).isDarkColor
         let screenRect = editorScreenRect(for: element, tableCell: tableCell)
 
         let scroll = NSScrollView(frame: screenRect)
         scroll.hasVerticalScroller = false
         scroll.hasHorizontalScroller = false
         scroll.borderType = .noBorder
-        scroll.drawsBackground = (tableCell != nil || element.kind.isConnector)
-        scroll.backgroundColor = (tableCell != nil || element.kind.isConnector)
-            ? NSColor.controlBackgroundColor.withAlphaComponent(0.95)
-            : .clear
+        scroll.drawsBackground = (tableCell != nil || element.kind.isConnector || element.kind == .text)
+        if element.kind == .text {
+            scroll.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.05)
+        } else if tableCell != nil || element.kind.isConnector {
+            scroll.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.95)
+        } else {
+            scroll.backgroundColor = .clear
+        }
         scroll.wantsLayer = true
         scroll.layer?.cornerRadius = tableCell != nil ? 4 : 8
         if tableCell != nil || element.kind == .text || element.kind.isConnector {
-            scroll.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+            scroll.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.75).cgColor
             scroll.layer?.borderWidth = 1.4
         }
 
@@ -1127,33 +1222,11 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
             textView.alignment = cell.row == 0 ? .center : .left
         } else {
             textView.string = element.text
-            textView.alignment = element.kind == .text || element.kind == .frame ? .left : .center
         }
-
-        let scaledFontSize = max(11, element.fontSize * store.document.viewport.zoom)
-        let baseFont = NSFont.systemFont(ofSize: scaledFontSize, weight: .medium)
-        if store.document.renderStyle == .sketchy,
-           let desc = baseFont.fontDescriptor.withDesign(.rounded),
-           let rounded = NSFont(descriptor: desc, size: scaledFontSize) {
-            textView.font = rounded
-        } else {
-            textView.font = baseFont
-        }
-
-        let filledLightCard = !element.fillColor.isClear && !element.fillColor.isDarkColor
-            && (element.fillStyle == .solid || store.document.renderStyle == .architectural || element.kind == .stickyNote)
-        let textCG: CGColor
-        if tableCell != nil {
-            textCG = NSColor.labelColor.cgColor
-        } else if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
-            textCG = CanvasColor.ink.cgColor(darkCanvas: false)
-        } else {
-            textCG = element.strokeColor.cgColor(darkCanvas: darkCanvas)
-        }
-        textView.textColor = NSColor(cgColor: textCG) ?? .labelColor
         textView.insertionPointColor = NSColor.controlAccentColor
         textView.isRichText = false
         textView.drawsBackground = false
+        let scaledFontSize = max(11, element.fontSize * store.document.viewport.zoom)
         textView.textContainerInset = NSSize(width: 6, height: max(4, (screenRect.height - scaledFontSize * 1.4) / 2))
         textView.isHorizontallyResizable = false
         textView.isVerticallyResizable = true
@@ -1164,6 +1237,7 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         inlineEditorScrollView = scroll
         inlineTextView = textView
 
+        syncInlineEditorTypography()
         window?.makeFirstResponder(textView)
         textView.selectAll(nil)
         needsDisplay = true

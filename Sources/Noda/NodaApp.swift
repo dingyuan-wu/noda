@@ -192,12 +192,31 @@ struct NodaApp: App {
             }
 
             CommandMenu("画布") {
+                Button("插入文本框") {
+                    store.insertTextBox()
+                }
                 Button("插入思维导图") {
                     _ = store.insertMindMap()
                 }
                 Button("插入数据表格") {
                     _ = store.insertTable()
                 }
+                Divider()
+                Button("文字加粗") {
+                    store.toggleSelectedBold()
+                }
+                .keyboardShortcut("b", modifiers: .command)
+
+                Button("增大字号") {
+                    store.adjustSelectedFontSize(by: 2)
+                }
+                .keyboardShortcut("=", modifiers: [.command, .shift])
+
+                Button("减小字号") {
+                    store.adjustSelectedFontSize(by: -2)
+                }
+                .keyboardShortcut("-", modifiers: [.command, .shift])
+
                 Divider()
                 Button("切换手绘风格 (Sketchy)") {
                     store.setRenderStyle(.sketchy)

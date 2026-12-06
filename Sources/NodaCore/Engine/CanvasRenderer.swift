@@ -119,7 +119,22 @@ public enum CanvasRenderer {
 
         // 5. Draft element being drawn interactively
         if let draft = overlay.draftElement {
-            drawElement(draft, in: document, context: context, darkCanvas: darkCanvas, overlay: overlay)
+            if draft.kind == .text {
+                context.saveGState()
+                let r = draft.frame.standardized.cgRect
+                let p = CGPath(roundedRect: r, cornerWidth: 6 / document.viewport.zoom, cornerHeight: 6 / document.viewport.zoom, transform: nil)
+                context.setFillColor(CGColor(srgbRed: 0.22, green: 0.48, blue: 0.98, alpha: 0.06))
+                context.addPath(p)
+                context.fillPath()
+                context.setStrokeColor(CGColor(srgbRed: 0.22, green: 0.48, blue: 0.98, alpha: 0.78))
+                context.setLineWidth(1.2 / document.viewport.zoom)
+                context.setLineDash(phase: 0, lengths: [5 / document.viewport.zoom, 4 / document.viewport.zoom])
+                context.addPath(p)
+                context.strokePath()
+                context.restoreGState()
+            } else {
+                drawElement(draft, in: document, context: context, darkCanvas: darkCanvas, overlay: overlay)
+            }
         }
 
         // 6. Alignment guides
@@ -281,7 +296,8 @@ public enum CanvasRenderer {
                     fontFamily: element.fontFamily,
                     color: strokeCG,
                     style: document.renderStyle,
-                    alignment: nsAlignment(element.textAlignment)
+                    alignment: nsAlignment(element.textAlignment),
+                    bold: element.isBold
                 )
             }
             context.restoreGState()
@@ -424,7 +440,8 @@ public enum CanvasRenderer {
                 fontFamily: element.fontFamily,
                 color: textColor,
                 style: document.renderStyle,
-                alignment: nsAlignment(element.textAlignment)
+                alignment: nsAlignment(element.textAlignment),
+                bold: element.isBold
             )
         }
 
@@ -860,7 +877,7 @@ public enum CanvasRenderer {
 
         let font: NSFont
         let effectiveFamily: TextFontFamily = fontFamily == .auto ? (style == .sketchy ? .handDrawn : .sans) : fontFamily
-        let weight: NSFont.Weight = bold ? .semibold : .medium
+        let weight: NSFont.Weight = bold ? .bold : .medium
         switch effectiveFamily {
         case .handDrawn:
             let base = NSFont.systemFont(ofSize: fontSize, weight: weight)

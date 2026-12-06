@@ -133,6 +133,11 @@ public final class BoardStore {
     public var activeTool: CanvasTool = .select
     public var selectedIDs: Set<UUID> = []
     public var editingElementID: UUID?
+    /// One-shot trigger set by UI buttons (e.g. "编辑文字") so the AppKit canvas enters inline editing immediately.
+    public var pendingInlineEditID: UUID?
+    public var defaultFontSize: Double = 16.0
+    public var defaultFontFamily: TextFontFamily = .auto
+    public var defaultIsBold: Bool = false
 
     // Tool defaults for newly drawn shapes
     public var defaultStrokeColor: CanvasColor = .ink
@@ -696,6 +701,74 @@ public final class BoardStore {
         }
         recomputeSearchMatches()
         bumpRevision()
+    }
+
+    public func requestInlineEdit(for elementID: UUID) {
+        selectedIDs = [elementID]
+        pendingInlineEditID = elementID
+        canvasRevision &+= 1
+    }
+
+    public func adjustSelectedFontSize(by delta: Double) {
+        guard !selectedIDs.isEmpty else {
+            defaultFontSize = max(10, min(72, defaultFontSize + delta))
+            return
+        }
+        updateSelectedElements(recordUndo: true) { el in
+            el.fontSize = max(10, min(72, el.fontSize + delta))
+        }
+        if let first = selectedElements.first {
+            defaultFontSize = first.fontSize
+            if first.kind == .mindMapNode {
+                relayoutMindMap(containing: first.id)
+            }
+        }
+        saveCurrentBoard(silent: true)
+    }
+
+    public func setSelectedFontSize(_ size: Double) {
+        let clamped = max(10, min(72, size))
+        defaultFontSize = clamped
+        guard !selectedIDs.isEmpty else { return }
+        updateSelectedElements(recordUndo: true) { el in
+            el.fontSize = clamped
+        }
+        if let first = selectedElements.first, first.kind == .mindMapNode {
+            relayoutMindMap(containing: first.id)
+        }
+        saveCurrentBoard(silent: true)
+    }
+
+    public func toggleSelectedBold() {
+        guard !selectedIDs.isEmpty else {
+            defaultIsBold.toggle()
+            return
+        }
+        let nextBold = !(selectedElements.first?.isBold ?? false)
+        defaultIsBold = nextBold
+        updateSelectedElements(recordUndo: true) { el in
+            el.isBold = nextBold
+        }
+        saveCurrentBoard(silent: true)
+    }
+
+    public func insertTextBox(at worldPoint: Point2D? = nil) {
+        let center = worldPoint ?? viewportCenterWorld
+        let el = CanvasElement(
+            kind: .text,
+            frame: Rect2D(x: center.x - 110, y: center.y - 22, width: 220, height: 44),
+            text: "",
+            fontSize: max(defaultFontSize, 18),
+            isBold: defaultIsBold,
+            fontFamily: defaultFontFamily,
+            textAlignment: .left,
+            strokeColor: defaultStrokeColor,
+            fillColor: .clear,
+            zIndex: nextZIndex()
+        )
+        addElement(el, recordUndo: true, select: true)
+        activeTool = .select
+        requestInlineEdit(for: el.id)
     }
 
     public func deleteSelectedElements() {

@@ -1,21 +1,63 @@
 import NodaCore
 import SwiftUI
 
-/// FigJam / tldraw / Miro-style contextual floating Liquid Glass action pill for selected element(s).
+/// Apple Freeform / FigJam-style contextual floating Liquid Glass bar for selected element(s),
+/// staying visible even while inline-editing so typography changes apply live!
 struct FloatingSelectionBarView: View {
     @Bindable var store: BoardStore
     @State private var showStrokePopover = false
     @State private var showFillPopover = false
+    @State private var showFontSizePopover = false
+    @State private var showTypographyPopover = false
 
     private var active: CanvasElement? {
         store.selectedElements.first
     }
 
+    private var supportsTypography: Bool {
+        guard let active else { return false }
+        return active.kind != .image && active.kind != .freehand
+    }
+
+    private let fontPresets: [(label: String, size: Double)] = [
+        ("极小", 12),
+        ("小", 14),
+        ("正文", 16),
+        ("副标题", 20),
+        ("标题", 26),
+        ("大标题", 36),
+        ("海报", 48),
+    ]
+
     var body: some View {
-        if let active, store.editingElementID == nil {
+        if let active {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 6) {
-                    // Quick Stroke Color Dot
+                    // 1. Direct "Edit Text" button (so users never have to guess double-click!)
+                    if store.selectedIDs.count == 1 && supportsTypography && active.kind != .table {
+                        let isEditing = store.editingElementID == active.id
+                        Button {
+                            store.requestInlineEdit(for: active.id)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "character.cursor.ibeam")
+                                Text(isEditing ? "编辑中" : "编辑文字")
+                            }
+                            .font(.system(size: 11.5, weight: .medium))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                Capsule().fill(isEditing ? Color.accentColor : Color.primary.opacity(0.08))
+                            )
+                            .foregroundStyle(isEditing ? .white : .primary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("直接编辑文字（也可双击或按 Enter）")
+
+                        Divider().frame(height: 16)
+                    }
+
+                    // 2. Quick Stroke / Text Color Dot
                     if active.kind != .image {
                         Button {
                             showStrokePopover.toggle()
@@ -27,7 +69,7 @@ struct FloatingSelectionBarView: View {
                                 .frame(width: 18, height: 18)
                         }
                         .buttonStyle(.plain)
-                        .help("描边颜色")
+                        .help(active.kind == .text ? "文字颜色" : "描边与文字颜色")
                         .popover(isPresented: $showStrokePopover, arrowEdge: .bottom) {
                             quickColorPopover(colors: CanvasColor.strokePalette, current: active.strokeColor) { col in
                                 store.defaultStrokeColor = col
@@ -37,7 +79,7 @@ struct FloatingSelectionBarView: View {
                         }
                     }
 
-                    // Quick Fill Color Dot
+                    // 3. Quick Fill Color Dot
                     if active.kind.isClosedShape && active.kind != .image && active.kind != .table {
                         Button {
                             showFillPopover.toggle()
@@ -67,7 +109,77 @@ struct FloatingSelectionBarView: View {
                         }
                     }
 
-                    // Contextual Mind Map actions
+                    // 4. Unmistakable Font Size (A- / 16 / A+) + Bold + Font/Align Popover!
+                    if supportsTypography {
+                        Divider().frame(height: 16)
+
+                        HStack(spacing: 2) {
+                            Button {
+                                store.adjustSelectedFontSize(by: -2)
+                            } label: {
+                                Text("A-")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .frame(width: 22, height: 22)
+                            }
+                            .buttonStyle(.plain)
+                            .help("减小字号 (⇧⌘-)")
+
+                            Button {
+                                showFontSizePopover.toggle()
+                            } label: {
+                                Text("\(Int(active.fontSize.rounded()))")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2.5)
+                                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .buttonStyle(.plain)
+                            .help("点击选择字号大小")
+                            .popover(isPresented: $showFontSizePopover, arrowEdge: .bottom) {
+                                fontSizePopover(currentSize: active.fontSize)
+                            }
+
+                            Button {
+                                store.adjustSelectedFontSize(by: 2)
+                            } label: {
+                                Text("A+")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .frame(width: 22, height: 22)
+                            }
+                            .buttonStyle(.plain)
+                            .help("增大字号 (⇧⌘=)")
+                        }
+
+                        Button {
+                            store.toggleSelectedBold()
+                        } label: {
+                            Text("B")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(active.isBold ? Color.accentColor : Color.clear)
+                                )
+                                .foregroundStyle(active.isBold ? .white : .primary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("加粗 (⌘B)")
+
+                        Button {
+                            showTypographyPopover.toggle()
+                        } label: {
+                            Image(systemName: "textformat")
+                                .font(.system(size: 12, weight: .medium))
+                                .frame(width: 24, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .help("字体与对齐方式")
+                        .popover(isPresented: $showTypographyPopover, arrowEdge: .bottom) {
+                            typographyPopover(active: active)
+                        }
+                    }
+
+                    // 5. Contextual Mind Map actions
                     if store.selectedIDs.count == 1 && active.kind == .mindMapNode {
                         Divider().frame(height: 16)
                         Button { _ = store.addMindMapChild(to: active.id) } label: {
@@ -92,7 +204,7 @@ struct FloatingSelectionBarView: View {
                         .help(active.isMindMapCollapsed ? "展开分支" : "收起分支")
                     }
 
-                    // Contextual Table actions
+                    // 6. Contextual Table actions
                     if store.selectedIDs.count == 1 && active.kind == .table {
                         Divider().frame(height: 16)
                         Button { store.addTableRow(elementID: active.id) } label: {
@@ -115,7 +227,7 @@ struct FloatingSelectionBarView: View {
                         .help("复制为 Markdown 表格")
                     }
 
-                    // Contextual Connector routing
+                    // 7. Contextual Connector routing
                     if store.selectedIDs.count == 1 && active.kind.isConnector {
                         Divider().frame(height: 16)
                         Picker("", selection: Binding(
@@ -128,10 +240,10 @@ struct FloatingSelectionBarView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 126)
+                        .frame(width: 122)
                     }
 
-                    // Multi-select quick align & group
+                    // 8. Multi-select quick align & group
                     if store.selectedIDs.count >= 2 {
                         Divider().frame(height: 16)
                         Button { store.alignSelected(.centerHorizontal) } label: {
@@ -155,7 +267,7 @@ struct FloatingSelectionBarView: View {
 
                     Divider().frame(height: 16)
 
-                    // Universal quick actions
+                    // 9. Universal quick actions
                     Button { store.duplicateSelectedElements() } label: {
                         Image(systemName: "plus.square.on.square")
                             .font(.system(size: 12))
@@ -175,7 +287,7 @@ struct FloatingSelectionBarView: View {
                         Button { store.aiExpandSelectedNode() } label: {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Color.purple)
+                                .foregroundStyle(Color.accentColor)
                         }
                         .buttonStyle(.plain)
                         .help("AI 拆解此节点为子架构")
@@ -189,7 +301,7 @@ struct FloatingSelectionBarView: View {
                             .foregroundStyle(store.isInspectorVisible ? Color.accentColor : Color.primary)
                     }
                     .buttonStyle(.plain)
-                    .help("展开/收起完整属性面板")
+                    .help("展开/收起右侧完整属性面板")
 
                     Button { store.deleteSelectedElements() } label: {
                         Image(systemName: "trash")
@@ -205,6 +317,115 @@ struct FloatingSelectionBarView: View {
             }
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    private func fontSizePopover(currentSize: Double) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("字号大小")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text("\(Int(currentSize.rounded())) pt")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            Slider(
+                value: Binding(
+                    get: { currentSize },
+                    set: { store.setSelectedFontSize($0) }
+                ),
+                in: 10...72,
+                step: 1
+            )
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(fontPresets, id: \.size) { preset in
+                    let isSelected = abs(currentSize - preset.size) < 0.6
+                    Button {
+                        store.setSelectedFontSize(preset.size)
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text("\(Int(preset.size))")
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            Text(preset.label)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.06))
+                        )
+                        .foregroundStyle(isSelected ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Text("提示：拖动纯文本框的四角手柄也可直接等比缩放字号")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .frame(width: 248)
+    }
+
+    private func typographyPopover(active: CanvasElement) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("字体风格")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 4) {
+                ForEach(TextFontFamily.allCases) { fam in
+                    let isSel = active.fontFamily == fam
+                    Button {
+                        store.defaultFontFamily = fam
+                        store.updateSelectedElements { $0.fontFamily = fam }
+                    } label: {
+                        HStack {
+                            Text(fam.chineseName)
+                                .font(.system(size: 12.5, weight: isSel ? .semibold : .regular))
+                            Spacer()
+                            if isSel {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(isSel ? Color.accentColor.opacity(0.14) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Divider()
+
+            Text("对齐方式")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Picker("", selection: Binding(
+                get: { active.textAlignment },
+                set: { al in store.updateSelectedElements { $0.textAlignment = al } }
+            )) {
+                Image(systemName: "text.alignleft").tag(TextHorizontalAlignment.left)
+                Image(systemName: "text.aligncenter").tag(TextHorizontalAlignment.center)
+                Image(systemName: "text.alignright").tag(TextHorizontalAlignment.right)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        .padding(12)
+        .frame(width: 196)
     }
 
     private func quickColorPopover(colors: [CanvasColor], current: CanvasColor, onSelect: @escaping (CanvasColor) -> Void) -> some View {

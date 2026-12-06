@@ -276,6 +276,7 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
     public var points: [Point2D]
     public var text: String
     public var fontSize: Double
+    public var isBold: Bool
     public var fontFamily: TextFontFamily
     public var textAlignment: TextHorizontalAlignment
     public var strokeColor: CanvasColor
@@ -327,6 +328,7 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         points: [Point2D] = [],
         text: String = "",
         fontSize: Double = 16,
+        isBold: Bool = false,
         fontFamily: TextFontFamily = .auto,
         textAlignment: TextHorizontalAlignment = .center,
         strokeColor: CanvasColor = .ink,
@@ -367,6 +369,7 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         self.points = points
         self.text = text
         self.fontSize = fontSize
+        self.isBold = isBold
         self.fontFamily = fontFamily
         self.textAlignment = (kind == .text || kind == .frame) ? .left : textAlignment
         self.strokeColor = strokeColor
@@ -411,6 +414,7 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         points = try c.decodeIfPresent([Point2D].self, forKey: .points) ?? []
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 16
+        isBold = try c.decodeIfPresent(Bool.self, forKey: .isBold) ?? false
         fontFamily = try c.decodeIfPresent(TextFontFamily.self, forKey: .fontFamily) ?? .auto
         textAlignment = try c.decodeIfPresent(TextHorizontalAlignment.self, forKey: .textAlignment)
             ?? ((kind == .text || kind == .frame) ? .left : .center)
