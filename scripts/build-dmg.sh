@@ -62,6 +62,16 @@ ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "诺达画板 $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
 
+# Sign the DMG container itself with Developer ID when available
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+  DETECTED_ID="$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 'Developer ID Application:' | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+  SIGN_IDENTITY="${DETECTED_ID:--}"
+fi
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+  echo "Signed $DMG with Developer ID"
+fi
+
 if [ "${NOTARIZE:-0}" = "1" ]; then
   notarize_artifact "$DMG"
   xcrun stapler staple "$DMG"
