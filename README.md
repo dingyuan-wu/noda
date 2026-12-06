@@ -21,7 +21,11 @@
   - 支持 **DeepSeek Flash（`deepseek-flash`）**、**Apple Intelligence 端侧 `FoundationModels`** 与自定义 OpenAI-Compatible 接口；密钥仅在运行时从 `~/.env` 或 `./.env` 读取（绝不写入源码）。
   - 支持多选叠加 **Markdown `SKILL.md` 技能**（内置 8 套专业 Skill + 自定义/导入）与自定义全局 System Prompt。
   - 四大生成模式：**架构图 / 思维导图 / 表格 / 精准改图（Surgical Patch）**——基于 Token 优化的 `BoardSemanticSnapshot` 与 10 种原子 `CanvasOperation` 补丁协议，单步可撤销。
-- **全键盘效率与开放格式**：`⌘F` 跨画板跨页全文检索（含节点、备注、标签、表格单元格）、`⌘K` 命令面板、标准 `⌘,` 设置窗口、`.noda` Schema v3（含 SHA-256 资产去重与 `metadata` 扩展）、双向 `.excalidraw` / Mermaid / SVG / 2× PNG 导出。
+- **毫秒级全栈搜索与系统 Spotlight 集成**：
+  - 常驻增量内存索引（`BoardSearchIndex`），彻底脱离大图片资产、打字零磁盘 I/O；
+  - 支持**中文全拼与首字母**（如 `swdt` 命中「思维导图」）、空格多词 AND、`#标签`、`@角色` 语法、分类筛选胶囊（全部 / 图形 / 导图 / 表格 / 备注）、命中关键词高亮与 `↑↓↵` 全键盘跳转；
+  - **画廊全文搜索**直接穿透检索所有画板内的节点、表格与备注并在卡片上显示命中片段；保存画板自动同步 macOS **CoreSpotlight**，系统 `⌘Space` 也能搜到画板。
+- **全键盘效率与开放格式**：`⌘K` 命令面板、标准 `⌘,` 设置窗口、`.noda` Schema v3（含 SHA-256 资产去重与 `metadata` 扩展）、双向 `.excalidraw` / Mermaid / SVG / 2× PNG 导出。
 
 ## 快速开始
 

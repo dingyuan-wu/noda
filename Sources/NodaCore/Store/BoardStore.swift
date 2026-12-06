@@ -143,14 +143,20 @@ public final class BoardStore {
     public var defaultRoughness: Double = 1.0
     public var defaultRouting: ConnectorRouting = .curved
 
-    // Search state (in-board + cross-board)
+    // Search state (in-board + cross-board incremental index)
     public var isSearchVisible: Bool = false
     public var searchQuery: String = "" {
         didSet { recomputeSearchMatches() }
     }
+    public var searchCategoryFilter: SearchResultCategory = .all {
+        didSet { recomputeSearchMatches() }
+    }
     public var searchMatches: [UUID] = []
     public var activeSearchIndex: Int = 0
+    public var searchHits: [SearchHit] = []
     public var crossBoardHits: [CrossBoardSearchHit] = []
+    public private(set) var searchIndex = BoardSearchIndex()
+    public var galleryFocusSearchToken: Int = 0
 
     // UI panels & AI / Skills state
     public var isGalleryVisible: Bool = false
@@ -223,6 +229,7 @@ public final class BoardStore {
             } else {
                 saveCurrentBoard(silent: true)
             }
+            rebuildSearchIndexAsync()
         }
     }
 
@@ -1218,35 +1225,86 @@ public final class BoardStore {
         canvasRevision &+= 1
     }
 
-    // MARK: - Search (In-Board + Cross-Board)
+    // MARK: - Search (Incremental In-Memory Index + Pinyin + Ranking + Gallery)
+
+    public func rebuildSearchIndexAsync() {
+        let ws = workspace
+        Task.detached(priority: .utility) {
+            let built = BoardSearchIndex.build(from: ws)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.searchIndex = built
+                if let url = self.currentFileURL {
+                    self.searchIndex.upsert(
+                        document: self.document,
+                        url: url,
+                        folderPath: self.workspace.relativeFolderPath(forFile: url)
+                    )
+                }
+                if !self.searchQuery.isEmpty {
+                    self.recomputeSearchMatches()
+                }
+            }
+        }
+    }
+
+    public func gallerySearchMatches(for query: String) -> [URL: SearchHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [:] }
+        if let url = currentFileURL {
+            searchIndex.upsert(
+                document: document,
+                url: url,
+                folderPath: workspace.relativeFolderPath(forFile: url)
+            )
+        }
+        return searchIndex.bestHitPerBoard(for: trimmed)
+    }
 
     public func recomputeSearchMatches() {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else {
             searchMatches = []
+            searchHits = []
             crossBoardHits = []
             activeSearchIndex = 0
             canvasRevision &+= 1
             return
         }
 
-        searchMatches = document.sortedElements
-            .filter { el in
-                el.text.lowercased().contains(q)
-                    || el.notes.lowercased().contains(q)
-                    || (el.semanticRole?.chineseName.lowercased().contains(q) ?? false)
-                    || (el.semanticRole?.rawValue.lowercased().contains(q) ?? false)
-                    || (el.tableData?.allSearchableText().lowercased().contains(q) ?? false)
-                    || el.kind.displayName.lowercased().contains(q)
-                    || el.kind.chineseName.lowercased().contains(q)
-                    || el.tags.contains { $0.lowercased().contains(q) }
-            }
-            .map(\.id)
+        // Keep active board live in index (even for unsaved in-memory edits!)
+        let activeURL = currentFileURL ?? workspace.defaultURL(for: document)
+        let activeFolder = currentFileURL.map { workspace.relativeFolderPath(forFile: $0) } ?? ""
+        searchIndex.upsert(document: document, url: activeURL, folderPath: activeFolder)
+
+        // 1. Ranked matches in current active page (zero disk I/O!)
+        let pageHits = searchIndex.search(
+            query: q,
+            category: searchCategoryFilter,
+            onlyBoardURL: activeURL,
+            onlyPageID: document.activePageID,
+            limit: 200
+        )
+        searchMatches = pageHits.compactMap(\.elementID)
 
         if activeSearchIndex >= searchMatches.count {
             activeSearchIndex = 0
         }
-        crossBoardHits = workspace.searchAcrossBoards(query: q)
+
+        // 2. Ranked matches across ALL local boards in memory (< 2ms!)
+        let globalHits = searchIndex.search(query: q, category: searchCategoryFilter, limit: 40)
+        searchHits = globalHits
+        crossBoardHits = globalHits.map { h in
+            CrossBoardSearchHit(
+                boardTitle: h.boardTitle,
+                boardURL: h.boardURL,
+                pageID: h.pageID,
+                pageName: h.pageName,
+                elementID: h.elementID,
+                snippet: h.snippet,
+                elementKind: h.elementKind
+            )
+        }
         canvasRevision &+= 1
     }
 
@@ -1287,6 +1345,7 @@ public final class BoardStore {
                 currentFileURL = URL(fileURLWithPath: newURL.path + suffix)
             }
             refreshBoards()
+            rebuildSearchIndexAsync()
             statusMessage = "已重命名文件夹为「\(newName)」"
         } catch {
             statusMessage = "重命名失败：\(error.localizedDescription)"
@@ -1300,6 +1359,7 @@ public final class BoardStore {
                 selectedFolderFilter = nil
             }
             refreshBoards()
+            rebuildSearchIndexAsync()
             statusMessage = "已删除文件夹「\(folder.name)」"
         } catch {
             statusMessage = "删除文件夹失败：\(error.localizedDescription)"
@@ -1309,6 +1369,12 @@ public final class BoardStore {
     public func moveBoard(_ summary: BoardSummary, toFolder folderPath: String) {
         do {
             let newURL = try workspace.moveBoard(from: summary.url, toFolderRelativePath: folderPath)
+            searchIndex.remove(boardURL: summary.url)
+            SpotlightIndexer.removeBoard(at: summary.url)
+            if let movedDoc = try? workspace.load(from: newURL) {
+                searchIndex.upsert(document: movedDoc, url: newURL, folderPath: folderPath)
+                SpotlightIndexer.indexBoard(document: movedDoc, url: newURL, folderPath: folderPath)
+            }
             if currentFileURL?.standardizedFileURL == summary.url.standardizedFileURL {
                 currentFileURL = newURL
             }
@@ -1322,7 +1388,12 @@ public final class BoardStore {
 
     public func duplicateBoard(_ summary: BoardSummary) {
         do {
-            _ = try workspace.duplicateBoard(at: summary.url)
+            let newURL = try workspace.duplicateBoard(at: summary.url)
+            if let dupDoc = try? workspace.load(from: newURL) {
+                let rel = workspace.relativeFolderPath(forFile: newURL)
+                searchIndex.upsert(document: dupDoc, url: newURL, folderPath: rel)
+                SpotlightIndexer.indexBoard(document: dupDoc, url: newURL, folderPath: rel)
+            }
             refreshBoards()
             statusMessage = "已创建「\(summary.title)」副本"
         } catch {
@@ -1398,6 +1469,12 @@ public final class BoardStore {
         do {
             let savedURL = try workspace.save(document, to: explicitURL ?? currentFileURL)
             currentFileURL = savedURL
+            let folderRel = workspace.relativeFolderPath(forFile: savedURL)
+            searchIndex.upsert(document: document, url: savedURL, folderPath: folderRel)
+            let docCopy = document
+            Task.detached(priority: .utility) {
+                SpotlightIndexer.indexBoard(document: docCopy, url: savedURL, folderPath: folderRel)
+            }
             refreshBoards()
             if !silent {
                 statusMessage = "已保存到 \(savedURL.lastPathComponent)"
@@ -1411,6 +1488,8 @@ public final class BoardStore {
 
     public func deleteBoard(_ summary: BoardSummary) {
         try? workspace.deleteBoard(at: summary.url)
+        searchIndex.remove(boardURL: summary.url)
+        SpotlightIndexer.removeBoard(at: summary.url)
         refreshBoards()
         if currentFileURL == summary.url {
             if let next = boards.first {

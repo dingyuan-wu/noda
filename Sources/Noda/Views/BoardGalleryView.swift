@@ -13,6 +13,7 @@ struct BoardGalleryView: View {
     }
 
     @State private var searchText: String = ""
+    @FocusState private var isSearchFocused: Bool
     @State private var sortOption: SortOption = .updated
     @State private var isCreatingFolder = false
     @State private var newFolderParentPath: String = ""
@@ -22,6 +23,10 @@ struct BoardGalleryView: View {
 
     private var allFlatFolders: [BoardFolder] {
         store.workspace.flatFolders()
+    }
+
+    private var contentMatchesByBoard: [URL: SearchHit] {
+        store.gallerySearchMatches(for: searchText)
     }
 
     private var visibleBoards: [BoardSummary] {
@@ -36,10 +41,21 @@ struct BoardGalleryView: View {
             }
         }
 
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
-            list = list.filter {
-                $0.title.lowercased().contains(q) || $0.folderPath.lowercased().contains(q)
+            let matches = contentMatchesByBoard
+            let lower = q.lowercased()
+            list = list.filter { summary in
+                summary.title.lowercased().contains(lower)
+                    || summary.folderPath.lowercased().contains(lower)
+                    || matches[summary.url.standardizedFileURL] != nil
+            }
+            // When searching, rank by relevance score first!
+            return list.sorted { a, b in
+                let sa = matches[a.url.standardizedFileURL]?.score ?? 0
+                let sb = matches[b.url.standardizedFileURL]?.score ?? 0
+                if sa != sb { return sa > sb }
+                return a.updatedAt > b.updatedAt
             }
         }
 
@@ -187,10 +203,19 @@ struct BoardGalleryView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
-                        TextField("搜索画板名称或文件夹…", text: $searchText)
+                        TextField("全文搜索画板、节点、导图、表格（支持拼音）…", text: $searchText)
                             .textFieldStyle(.plain)
                             .font(.system(size: 12.5))
-                            .frame(width: 180)
+                            .focused($isSearchFocused)
+                            .frame(width: 240)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -250,6 +275,7 @@ struct BoardGalleryView: View {
                             ForEach(visibleBoards) { summary in
                                 GalleryBoardCard(
                                     summary: summary,
+                                    matchedHit: contentMatchesByBoard[summary.url.standardizedFileURL],
                                     isCurrent: store.currentFileURL?.standardizedFileURL == summary.url.standardizedFileURL,
                                     allFolders: allFlatFolders,
                                     store: store
@@ -289,6 +315,9 @@ struct BoardGalleryView: View {
         }
         .onAppear {
             store.refreshBoards()
+        }
+        .onChange(of: store.galleryFocusSearchToken) { _, _ in
+            isSearchFocused = true
         }
     }
 
@@ -380,6 +409,7 @@ struct BoardGalleryView: View {
 
 private struct GalleryBoardCard: View {
     let summary: BoardSummary
+    let matchedHit: SearchHit?
     let isCurrent: Bool
     let allFolders: [BoardFolder]
     @Bindable var store: BoardStore
@@ -435,6 +465,21 @@ private struct GalleryBoardCard: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .lineLimit(1)
 
+                if let hit = matchedHit, hit.elementID != nil {
+                    HStack(spacing: 4) {
+                        Text(hit.badge)
+                            .font(.system(size: 9, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Color.accentColor)
+                        Text(hit.snippet)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                }
+
                 HStack(spacing: 6) {
                     if !summary.folderPath.isEmpty {
                         Label(summary.folderPath, systemImage: "folder")
@@ -467,7 +512,11 @@ private struct GalleryBoardCard: View {
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture {
-            store.openBoard(at: summary.url)
+            if let hit = matchedHit, hit.elementID != nil {
+                store.openBoard(at: summary.url, pageID: hit.pageID, focusElementID: hit.elementID)
+            } else {
+                store.openBoard(at: summary.url)
+            }
         }
         .contextMenu {
             Button("打开画板") {

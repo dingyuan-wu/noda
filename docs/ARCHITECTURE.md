@@ -19,9 +19,10 @@ Noda is cleanly split into two Swift packages/targets:
   - `tableData: TableData?` (rows, custom `columnWeights`, header/stripe toggles)
   - `mindMapParentID / mindMapLevel / isMindMapCollapsed / mindMapLayout`
 
-## 2. Performance & History Primitives
+## 2. Performance, Search & History Primitives
 
 - **`SpatialGridIndex`**: Uniform spatial hash grid (`256 pt` cells) supporting $O(k)$ point/rect queries for multi-thousand-element boards.
+- **`BoardSearchIndex` + `SpotlightIndexer`**: Asset-free incremental in-memory search index (single-board `upsert`/`remove`, zero disk re-decoding on keystrokes) supporting multi-word AND queries, Chinese full Pinyin & initials via `CFStringTransform`, `#tag` & `@role` structured filters, relevance ranking, Gallery full-content matching, and automatic macOS `CoreSpotlight` sync.
 - **`HistoryManager`**: Stores asset-free `HistorySnapshot` records with named action labels (e.g. `撤销 新增 Redis 缓存并创建指标表`) so Undo/Redo never duplicates image bytes.
 
 ## 3. AI-Native Protocol (`CanvasAIProtocol`)

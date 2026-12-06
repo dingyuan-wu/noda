@@ -559,4 +559,69 @@ struct NodaCoreTests {
         let thumb2 = ws.thumbnailPNGData(for: moved)
         #expect(thumb1 != nil && thumb1 == thumb2)
     }
+
+    @Test("BoardSearchIndex supports Chinese Pinyin/initials, multi-word AND, #tag, @role, ranking, and Gallery content matching")
+    @MainActor
+    func advancedSearchEngine() {
+        let py = PinyinHelper.pinyinForms(for: "思维导图")
+        #expect(py.full == "siweidaotu")
+        #expect(py.initials == "swdt")
+
+        let tmpRoot = FileManager.default.temporaryDirectory.appendingPathComponent("noda-search-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let ws = WorkspaceManager(rootURL: tmpRoot)
+        let store = BoardStore(workspace: ws, skillLibrary: SkillLibrary(skillsDirectory: tmpRoot.appendingPathComponent("Skills")), loadInitialWorkspace: false)
+        store.document.title = "订单系统架构"
+        store.document.elements = [
+            CanvasElement(
+                kind: .roundedRectangle,
+                frame: Rect2D(x: 0, y: 0, width: 160, height: 60),
+                text: "支付网关服务",
+                tags: ["core", "payment"],
+                semanticRole: .gateway,
+                notes: "支持灰度分流与熔断降级"
+            ),
+            CanvasElement(
+                kind: .mindMapNode,
+                frame: Rect2D(x: 200, y: 0, width: 140, height: 48),
+                text: "思维导图规划",
+                tags: ["plan"],
+                semanticRole: .topic
+            ),
+            CanvasElement(
+                kind: .table,
+                frame: Rect2D(x: 0, y: 120, width: 320, height: 120),
+                tags: ["metrics"],
+                semanticRole: .dataTable,
+                tableData: TableData(rows: [["中间件", "状态"], ["Kafka 重试队列", "已上线"]])
+            ),
+        ]
+        store.saveCurrentBoard(silent: true)
+
+        // 1. Pinyin full & initials search
+        store.searchQuery = "swdt"
+        #expect(store.searchHits.contains { $0.snippet.contains("思维导图规划") })
+
+        store.searchQuery = "zhifuwangguan"
+        #expect(store.searchHits.contains { $0.snippet.contains("支付网关服务") })
+
+        // 2. Multi-word AND + #tag + @role structured search
+        store.searchQuery = "熔断 #payment @gateway"
+        #expect(store.searchHits.contains { $0.badge == "备注" && $0.snippet.contains("熔断") })
+
+        // 3. Category filter (.table only)
+        store.searchCategoryFilter = .table
+        store.searchQuery = "Kafka"
+        #expect(store.searchHits.count == 1)
+        #expect(store.searchHits.first?.category == .table)
+        #expect(store.searchHits.first?.snippet.contains("Kafka 重试队列") == true)
+
+        // 4. Gallery full-content search finds board by hidden table cell!
+        store.searchCategoryFilter = .all
+        let galleryHits = store.gallerySearchMatches(for: "Kafka")
+        let boardURL = store.currentFileURL!.standardizedFileURL
+        #expect(galleryHits[boardURL] != nil)
+        #expect(galleryHits[boardURL]?.badge == "表格")
+    }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import NodaCore
 import SwiftUI
 
@@ -25,6 +26,11 @@ struct NodaApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(store: store)
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    if let url = SpotlightIndexer.boardURL(from: activity) {
+                        store.openBoard(at: url)
+                    }
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1380, height: 860)
@@ -169,8 +175,12 @@ struct NodaApp: App {
                 Divider()
 
                 Button("搜索画板与节点") {
-                    withAnimation(.snappy) {
-                        store.isSearchVisible = true
+                    if store.isGalleryVisible {
+                        store.galleryFocusSearchToken &+= 1
+                    } else {
+                        withAnimation(.snappy) {
+                            store.isSearchVisible = true
+                        }
                     }
                 }
                 .keyboardShortcut("f", modifiers: .command)
