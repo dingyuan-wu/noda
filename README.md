@@ -32,6 +32,16 @@
   <a href="#常用快捷键">快捷键</a>
 </p>
 
+<!-- Keep these links. Translations will automatically update with the README. -->
+[Deutsch](https://zdoc.app/de/woodti/noda) | 
+[English](https://zdoc.app/en/woodti/noda) | 
+[Español](https://zdoc.app/es/woodti/noda) | 
+[Français](https://zdoc.app/fr/woodti/noda) | 
+[日本語](https://zdoc.app/ja/woodti/noda) | 
+[한국어](https://zdoc.app/ko/woodti/noda) | 
+[Português](https://zdoc.app/pt/woodti/noda) | 
+[Русский](https://zdoc.app/ru/woodti/noda)
+
 <br />
 
 <img src="docs/assets/hero-showcase.gif" alt="诺达画板 Noda 实机演示：双风格切换、工程蓝图、思维导图与交互表格" width="100%" />
