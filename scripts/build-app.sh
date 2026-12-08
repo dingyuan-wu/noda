@@ -16,9 +16,19 @@ swift build -c release --arch arm64
 BIN="$(swift build -c release --arch arm64 --show-bin-path)/Noda"
 APP="$PWD/dist/Noda.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
 cp "$BIN" "$APP/Contents/MacOS/Noda"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings" <<'STRINGS'
+"CFBundleName" = "诺达画板";
+"CFBundleDisplayName" = "诺达画板";
+STRINGS
+
+cat > "$APP/Contents/Resources/en.lproj/InfoPlist.strings" <<'STRINGS'
+"CFBundleName" = "Noda";
+"CFBundleDisplayName" = "Noda";
+STRINGS
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -26,8 +36,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Noda</string>
 <key>CFBundleIdentifier</key><string>app.noda.mac</string>
-<key>CFBundleName</key><string>诺达画板</string>
-<key>CFBundleDisplayName</key><string>诺达画板</string>
+<key>CFBundleName</key><string>Noda</string>
+<key>CFBundleDisplayName</key><string>Noda</string>
+<key>LSHasLocalizedDisplayName</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -37,6 +48,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSArchitecturePriority</key><array><string>arm64</string></array>
 <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+<key>MDItemKeywords</key><string>Noda, 诺达画板, 诺达, whiteboard, diagram, mindmap, excalidraw, 白板, 架构图, 思维导图</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSHumanReadableCopyright</key><string>MIT License</string>
 <key>CFBundleDocumentTypes</key>

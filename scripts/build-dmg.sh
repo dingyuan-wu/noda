@@ -56,7 +56,7 @@ STAGE="$PWD/dist/dmg-stage"
 DMG="$PWD/dist/Noda-$VERSION-arm64.dmg"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/诺达画板.app"
+cp -R "$APP" "$STAGE/Noda.app"
 ln -s /Applications "$STAGE/Applications"
 
 hdiutil create -volname "诺达画板 $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
