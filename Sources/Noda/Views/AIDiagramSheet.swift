@@ -22,7 +22,7 @@ struct AIDiagramSheet: View {
         case diagram = "架构图"
         case mindMap = "思维导图"
         case table = "表格"
-        case surgicalPatch = "精准改图 (Patch)"
+        case surgicalPatch = "精准改图"
     }
 
     @State private var leftTab: LeftTab = .skills
@@ -137,11 +137,12 @@ struct AIDiagramSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 348)
+                        .frame(width: 292)
 
-                        Spacer()
+                        Spacer(minLength: 8)
                         Toggle("应用 Skill 画风", isOn: $applySkillStyle)
                             .font(.system(size: 11))
+                            .fixedSize()
                     }
 
                     // Active skills chips

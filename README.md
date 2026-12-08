@@ -1,59 +1,205 @@
-# 诺达画板（Noda）
+<div align="center">
 
-**一句话定位**：专为 macOS 26+ 打造的纯 Swift 原生、本地优先、AI 原生无限白板与架构画图工具。
+<img src="docs/assets/icon.png" width="108" height="108" alt="诺达画板 Noda App Icon" />
 
-## 产品决策
+# 诺达画板 · Noda
 
-- **开源协议**：开源（MIT License）
-- **分发方式**：GitHub Release DMG（带 Applications 快捷方式）+ Homebrew（`woodti/homebrew-tap`）
-- **收费方式**：永久免费开源
-- **反馈渠道**：GitHub Issues（内置在 `⌘,` 设置 → 关于与反馈）
+**专为 macOS 打造的纯 Swift 原生无限白板与架构画图工具**
 
-## 核心特性
+*Excalidraw 的手绘温度 × Draw.io 的架构精度 × 本地优先 × AI 原生*
 
-- **双风格原生渲染引擎**：一键切换 **Excalidraw 手绘质感**（确定性种子双笔触 + 斜线填充 + SF Pro Rounded）与 **Draw.io 精准架构风**（锐利矢量 + 90° 正交路由）。
-- **画廊与嵌套文件夹管理（`⇧⌘O`）**：类似 Apple Freeform 的视觉缩略图画廊，支持在 `~/Documents/Noda/` 下创建真实嵌套文件夹、画板置顶、移动分类、副本复制与实时缓存缩略图。
-- **原生交互式思维导图（`M`）与可编辑表格（`G`）**：
-  - 导图支持 `Tab` 新增子节点、`⌘↩` 同级节点、左右平衡/右侧/向下组织三种自动布局、分支折叠（`+N` 徽章）与 Markdown 大纲导出。
-  - 表格支持双击单元格无边框编辑、`Tab` / `Shift+Tab` 跳转（末尾自动加行）、拖动竖线调列宽、底边/右边 `+` 快捷加行列、粘贴 Markdown 表格秒生成与双向导出。
-- **画布背景与主题工作室**：暖纸白、纯净白、护眼青、晴空蓝、工程蓝图、暗夜深空、跟随系统 + 自定义取色器；支持点阵、工程主次方格、30° 等距网格、横线、纯色 5 种底纹。
-- **AI 原生与 Skills 工作室（`⇧⌘A`）**：
-  - 支持 **DeepSeek Flash（`deepseek-flash`）**、**Apple Intelligence 端侧 `FoundationModels`** 与自定义 OpenAI-Compatible 接口；密钥仅在运行时从 `~/.env` 或 `./.env` 读取（绝不写入源码）。
-  - 支持多选叠加 **Markdown `SKILL.md` 技能**（内置 8 套专业 Skill + 自定义/导入）与自定义全局 System Prompt。
-  - 四大生成模式：**架构图 / 思维导图 / 表格 / 精准改图（Surgical Patch）**——基于 Token 优化的 `BoardSemanticSnapshot` 与 10 种原子 `CanvasOperation` 补丁协议，单步可撤销。
-- **毫秒级全栈搜索与系统 Spotlight 集成**：
-  - 常驻增量内存索引（`BoardSearchIndex`），彻底脱离大图片资产、打字零磁盘 I/O；
-  - 支持**中文全拼与首字母**（如 `swdt` 命中「思维导图」）、空格多词 AND、`#标签`、`@角色` 语法、分类筛选胶囊（全部 / 图形 / 导图 / 表格 / 备注）、命中关键词高亮与 `↑↓↵` 全键盘跳转；
-  - **画廊全文搜索**直接穿透检索所有画板内的节点、表格与备注并在卡片上显示命中片段；保存画板自动同步 macOS **CoreSpotlight**，系统 `⌘Space` 也能搜到画板。
-- **全键盘效率与开放格式**：`⌘K` 命令面板、标准 `⌘,` 设置窗口、`.noda` Schema v3（含 SHA-256 资产去重与 `metadata` 扩展）、双向 `.excalidraw` / Mermaid / SVG / 2× PNG 导出。
+<p>
+  <a href="https://github.com/woodti/noda/releases/latest">
+    <img src="https://img.shields.io/github/v/release/woodti/noda?style=flat-square&color=4263EB&label=Release" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Swift-Pure%20Native-F05138?style=flat-square&logo=swift&logoColor=white" alt="Pure Swift" />
+  <img src="https://img.shields.io/badge/Apple-Notarized-0CA678?style=flat-square&logo=apple&logoColor=white" alt="Apple Notarized" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-7950F2?style=flat-square" alt="MIT License" />
+  </a>
+</p>
 
-## 快速开始
+<p>
+  <a href="#双风格与主题工作室">视觉效果</a> ·
+  <a href="#丝滑创作思维导图表格与排版">创作体验</a> ·
+  <a href="#ai-原生画廊与毫秒级拼音搜索">AI & 搜索</a> ·
+  <a href="#为什么选择诺达画板">横向对比</a> ·
+  <a href="#安装与使用">立即下载</a> ·
+  <a href="#常用快捷键">快捷键</a>
+</p>
 
-- 环境要求：macOS 26.0+、Apple Silicon（arm64）、Swift 6.2+
+<br />
+
+<img src="docs/assets/hero-showcase.gif" alt="诺达画板 Noda 实机演示：双风格切换、工程蓝图、思维导图与交互表格" width="100%" />
+
+</div>
+
+---
+
+> **拒绝笨重的网页套壳。** 诺达画板（Noda）完全基于 **Swift + SwiftUI + AppKit** 原生构建，遵循 macOS 26 Liquid Glass 设计语言，零 Electron、秒开即用、120Hz 丝滑缩放。所有画板以开放文件保存在你自己的 Mac 硬盘中，永久免费开源。
+
+---
+
+## 双风格与主题工作室
+
+同一张图，既能用来头脑风暴，也能直接放进技术评审文档。底部一键切换 **Excalidraw 手绘质感** 与 **Draw.io 精准架构风**，配合 **7 套精选画布主题**（暖纸白、纯净白、护眼青、晴空蓝、工程蓝图、暗夜深空、跟随系统）与 **5 种无限底纹**（点阵、工程方格、30° 等距网格、横线、纯色）。
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/style-sketchy.png" alt="Excalidraw 手绘质感 + 暖纸白点阵" />
+      <br />
+      <sub><b>手绘质感 · 暖纸白</b> — 轻松表达构思，自带手绘温度</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/style-blueprint.png" alt="Draw.io 精准架构风 + 工程蓝图主题" />
+      <br />
+      <sub><b>精准架构 · 工程蓝图</b> — 锐利矢量与正交路由，汇报直接可用</sub>
+    </td>
+  </tr>
+</table>
+
+- **多分页工作簿（`⌘T`）**：在同一份画板内自由组织「系统架构」「思维导图」「版本排期」等多张画布。
+- **智能锚点连线**：悬停节点边缘直接拉出吸附箭头，移动节点自动跟随重路由，支持曲线、直线与 90° 正交线。
+
+---
+
+## 丝滑创作：思维导图、表格与排版
+
+不止是画框框和箭头——诺达将工程师与产品经理最高频的 **架构图、思维导图、数据表格** 融于同一张无限画布，全键盘流畅操作。
+
+<div align="center">
+  <img src="docs/assets/canvas-workflow.gif" alt="悬浮文字排版条、属性检查器与思维导图三种自动布局演示" width="100%" />
+</div>
+
+<br />
+
+- **原生交互式思维导图（`M`）**
+  - `Tab` 新增子节点、`⌘↩` 新增同级节点，思路不断线。
+  - 一键切换 **左右平衡 / 右侧展开 / 向下组织架构** 三种自动布局，支持分支一键折叠（`+N` 徽章）与 Markdown 大纲导出。
+- **可编辑结构表格（`G`）**
+  - 双击单元格无边框直编，`Tab` / `⇧Tab` 连续跳转（末格自动加行），拖拽竖线自由调列宽。
+  - 复制任意 **Markdown 表格** 在画布 `⌘V` 粘贴，瞬间生成可编辑交互表格，亦支持一键导出回 Markdown。
+- **直观文字与悬浮排版**
+  - 支持直接拖拽画文本框、双击任意图形编辑文字；选中即浮现顶部 **Liquid Glass 排版条**（字号 `A- / A+`、加粗、字体、对齐、颜色），拖动纯文本框四角可直接缩放字号。
+
+---
+
+## AI 原生、画廊与毫秒级拼音搜索
+
+从灵感到成图、从几张草稿到上百份架构文档，一切都在本地毫秒级响应。
+
+<div align="center">
+  <img src="docs/assets/ai-search-gallery.gif" alt="画廊文件夹、拼音首字母搜索、AI & Skills 工作室、Mermaid 双向编辑与 ⌘K 命令面板" width="100%" />
+</div>
+
+<br />
+
+- **AI & Skills 架构工作室（`⇧⌘A`）**
+  - **四大模式**：一句话生成 **架构图**、**思维导图**、**数据表格**，以及对现有画布进行局部增删改的 **精准改图**（所有改动可单步 `⌘Z` 撤销）。
+  - **可叠加 `SKILL.md` 技能体系**：内置云原生架构师、AI Agent & RAG 蓝图、产品流程图、数据库 ER、Apple 原生架构、故障排查等 8 套专业技能，支持随时新建或导入 Markdown Skill 沉淀团队画图规范。
+  - **灵活模型接入**：支持 DeepSeek、Apple Intelligence 端侧模型及任意 OpenAI 兼容接口。
+- **视觉画廊与本地文件夹（`⇧⌘O`）**
+  - 所见即所得实时缩略图画廊，直接映射 `~/Documents/Noda/` 下的真实嵌套文件夹，支持置顶、移动分类与副本复制；随时可用 Finder、Git 或 iCloud 自由管理备份。
+- **毫秒级全栈拼音搜索（`⌘F`）& 系统 Spotlight**
+  - 支持 **中文全拼与拼音首字母**（输入 `jg` 秒中「架构」、`swdt` 秒中「思维导图」）、多词组合、`#标签`、`@角色` 筛选与画廊跨画板全文穿透检索。
+  - 画板保存自动同步 macOS **Spotlight**，系统 `⌘Space` 也能直达对应画板。
+- **开放格式，拒绝锁定**
+  - 内置 **Mermaid 双向工作室（`⇧⌘M`）**，代码与画布自由互转。
+  - 原生导入/导出 **Excalidraw（`.excalidraw`）**、矢量 **SVG** 与 **2× 高清 PNG**（支持 `⇧⌘C` 一键复制高清图到剪贴板）。
+
+---
+
+## 为什么选择诺达画板
+
+| 特性 | 诺达画板（Noda） | Excalidraw | Draw.io | Apple 无边记 |
+| :--- | :---: | :---: | :---: | :---: |
+| **纯原生 macOS 性能（零 Electron）** | ✅ Swift 原生 | ❌ Web / PWA | ❌ Electron / Web | ✅ 原生 |
+| **手绘质感 ↔ 精准架构一键切换** | ✅ 双引擎 | 仅手绘 | 仅架构 | ❌ |
+| **原生思维导图（多布局）& 交互表格** | ✅ 深度原生 | ❌ | 部分支持 | ❌ |
+| **真实本地文件夹 + 缩略图画廊** | ✅ 本地优先 | 需手动管理 | 需手动管理 | 仅 iCloud |
+| **中文拼音全文秒搜 + Spotlight** | ✅ 毫秒跨画板 | ❌ | ❌ | 基础搜索 |
+| **AI Skills 生成 + 精准局部改图** | ✅ 原生内置 | 基础文生图 | ❌ | ❌ |
+| **Mermaid & Excalidraw 双向互通** | ✅ 均支持 | 仅单向导入 | 部分支持 | ❌ |
+| **开源 & 永久免费** | ✅ MIT 开源 | ✅ MIT | ✅ Apache-2.0 | 免费闭源 |
+
+---
+
+## 安装与使用
+
+> **系统要求**：macOS 26.0+ · Apple Silicon（M 系列芯片）
+
+### 方式一：Homebrew 安装（推荐）
 
 ```bash
-# 运行核心单元测试
-swift test
+brew install --cask woodti/tap/noda
+```
 
-# 开发模式运行
+### 方式二：直接下载安装包
+
+前往 [Releases 页面](https://github.com/woodti/noda/releases/latest) 下载最新的 `Noda-x.y.z-arm64.dmg`（已通过 Apple Developer ID 签名与公证，无拦截弹窗），双击后将 **诺达画板.app** 拖入 **Applications** 即可使用。
+
+### 方式三：从源码编译运行
+
+```bash
+git clone https://github.com/woodti/noda.git
+cd noda
 swift run Noda
+```
 
-# 打包并自动签名 .app（有 Developer ID 自动启用 Hardened Runtime，否则 ad-hoc）
+如需构建可分发的 `.app` 或 `.dmg`：
+
+```bash
 ./scripts/build-app.sh
 open dist/Noda.app
-
-# 打包带 Applications 快捷方式的发布 DMG
-VERSION=0.1.0 ./scripts/build-dmg.sh
 ```
 
-## AI 密钥配置
+### 配置 AI（可选）
 
-在 `~/.env` 或项目目录 `./.env` 中配置：
+不配置任何密钥即可离线使用全部画布、思维导图、表格、画廊与搜索功能。如需启用云端 AI 架构生成：
 
-```bash
-DEEPSEEK_API="sk-..."
-```
+1. 在 `~/.env` 中添加密钥（仅本机运行时读取，不上传任何无关数据）：
+   ```bash
+   DEEPSEEK_API="sk-your-key"
+   ```
+2. 或按 `⌘,` 打开设置窗口，切换为 **Apple Intelligence 端侧模型** 或任意 **OpenAI 兼容接口**。
 
-## 架构与数据格式
+---
 
-详细设计请阅读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+## 常用快捷键
+
+<details>
+<summary>点击展开完整键盘操作速查表</summary>
+
+| 分类 | 快捷键 | 功能 |
+| :--- | :--- | :--- |
+| **画布导航** | `Space + 拖拽` / 双指滑动 | 平移无限画布 |
+| | `⌘0` / `⇧1` | 重置缩放 / 适配全部内容 |
+| | `⌘T` | 新建画布分页 |
+| **核心工具** | `V` / `H` | 选择工具 / 抓手平移 |
+| | `R` / `U` / `O` / `D` / `B` | 矩形 / 圆角卡片 / 椭圆 / 菱形 / 数据库 |
+| | `A` / `L` / `P` / `T` | 箭头连线 / 直线 / 自由画笔 / 文本框 |
+| | `N` / `M` / `G` / `F` | 便签 / 思维导图 / 可编辑表格 / 分组框 |
+| **导图与表格** | `Tab` / `⌘↩` | 导图新增子节点 / 同级节点（表格内跳转单元格） |
+| **搜索与效率** | `⌘F` | 毫秒级全栈搜索（支持拼音、`#标签`、`@角色`） |
+| | `⌘K` | 聚焦风格命令面板 |
+| | `⇧⌘O` | 打开画廊与文件夹总览 |
+| | `⇧⌘A` / `⇧⌘M` | 打开 AI & Skills 工作室 / Mermaid 双向工作室 |
+| **分享与导出** | `⇧⌘C` | 复制 2× 高清 PNG 到剪贴板 |
+| | `⌘,` | 打开应用设置 |
+
+</details>
+
+---
+
+## 参与贡献与开源协议
+
+- 欢迎提交 [Issue](https://github.com/woodti/noda/issues) 反馈建议、提交 Pull Request，或分享你编写的架构/产品 `SKILL.md` 技能模板。
+- 想了解内部模块与数据格式设计，可阅读 [架构文档](docs/ARCHITECTURE.md)。
+- 本项目基于 [MIT License](LICENSE) 开源。
+
+<div align="center">
+  <br />
+  <sub>如果诺达画板帮你画出了一张满意的架构图或导图，欢迎点一个 <b>⭐ Star</b> 支持纯原生 macOS 开源软件！</sub>
+</div>

@@ -82,6 +82,8 @@ public final class WorkspaceManager: Sendable {
     public init(rootURL: URL? = nil, thumbnailCacheURL: URL? = nil) {
         if let rootURL {
             self.rootURL = rootURL
+        } else if let envDir = ProcessInfo.processInfo.environment["NODA_WORKSPACE_DIR"], !envDir.isEmpty {
+            self.rootURL = URL(fileURLWithPath: (envDir as NSString).expandingTildeInPath, isDirectory: true)
         } else {
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
                 ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")

@@ -279,15 +279,16 @@ struct BottomOverlayBarsView: View {
             // Right: Style Switcher (Sketchy <-> Architectural) + Mermaid + AI Skills Studio
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    Picker("Style", selection: Binding(
+                    Picker("渲染风格", selection: Binding(
                         get: { store.document.renderStyle },
                         set: { store.setRenderStyle($0) }
                     )) {
                         Text("手绘").tag(RenderStyle.sketchy)
                         Text("架构").tag(RenderStyle.architectural)
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 108)
+                    .frame(width: 100)
                     .help("切换 Excalidraw 手绘风 / Draw.io 精准架构风")
 
                     Button {
