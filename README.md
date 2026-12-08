@@ -18,6 +18,9 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-7950F2?style=flat-square" alt="MIT License" />
   </a>
+  <a href="https://linux.do/">
+    <img src="https://img.shields.io/badge/LINUX%20DO-%E6%96%B0%E7%9A%84%E7%90%86%E6%83%B3%E5%9E%8B%E7%A4%BE%E5%8C%BA-f8c12c?style=flat-square" alt="LINUX DO" />
+  </a>
 </p>
 
 <p>
@@ -192,6 +195,18 @@ open dist/Noda.app
 </details>
 
 ---
+
+## 致谢
+
+本项目分享于 [LINUX DO](https://linux.do/) —— 真诚、友善、团结、专业的技术社区。
+
+诺达画板（Noda）以纯 Swift 零第三方依赖原生构建，在交互理念、渲染风格与开放格式互通上深受以下优秀开源项目启发与支持，特此致谢：
+
+- [Excalidraw](https://github.com/excalidraw/excalidraw) & [Rough.js](https://github.com/rough-stuff/rough) — 启发了手绘笔触渲染质感，并兼容 `.excalidraw` 开放文件双向读写
+- [Draw.io (diagrams.net)](https://github.com/jgraph/drawio) — 启发了精准架构矢量风格、正交路由连线与多分页工作簿体验
+- [tldraw](https://github.com/tldraw/tldraw) — 启发了轻盈流畅的无限画布交互与本地优先理念
+- [Mermaid](https://github.com/mermaid-js/mermaid) — 启发了流程图与思维导图的文本 ↔ 画布双向转换能力
+- [Homebrew](https://github.com/Homebrew/brew) — 提供简洁顺滑的 macOS 一键安装与分发体验
 
 ## 参与贡献与开源协议
 
