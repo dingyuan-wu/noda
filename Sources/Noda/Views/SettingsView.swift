@@ -4,6 +4,13 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var store: BoardStore
+    @State private var isTestingAI = false
+    @State private var aiTestMessage: String?
+    @State private var aiTestSucceeded = false
+
+    @State private var isCheckingUpdate = false
+    @State private var updateResult: UpdateCheckResult?
+    @State private var copiedBrewCommand = false
 
     var body: some View {
         TabView {
@@ -16,7 +23,7 @@ struct SettingsView: View {
             aboutTab
                 .tabItem { Label("关于与反馈", systemImage: "info.circle") }
         }
-        .frame(width: 540, height: 390)
+        .frame(width: 560, height: 430)
     }
 
     private var generalTab: some View {
@@ -121,6 +128,32 @@ struct SettingsView: View {
                 Slider(value: $store.aiSettings.temperature, in: 0...1, step: 0.05) {
                     Text("Temperature (\(String(format: "%.2f", store.aiSettings.temperature)))")
                 }
+
+                HStack(spacing: 10) {
+                    Button {
+                        runAIConnectionTest()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isTestingAI {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "bolt.horizontal.circle")
+                            }
+                            Text(isTestingAI ? "正在测试连接…" : "测试连接")
+                        }
+                    }
+                    .disabled(isTestingAI)
+
+                    if let aiTestMessage {
+                        Label(
+                            aiTestMessage,
+                            systemImage: aiTestSucceeded ? "checkmark.circle.fill" : "xmark.octagon.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(aiTestSucceeded ? .green : .red)
+                        .lineLimit(2)
+                    }
+                }
             }
 
             Section("基础 System Prompt") {
@@ -150,7 +183,7 @@ struct SettingsView: View {
             Text("诺达画板 (Noda)")
                 .font(.title3.weight(.semibold))
 
-            Text("版本 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0") · 纯 Swift 原生 macOS 26+")
+            Text("版本 \(UpdateChecker.currentBundleVersion()) · 纯 Swift 原生 macOS 26+")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -158,15 +191,30 @@ struct SettingsView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 400)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    runUpdateCheck()
+                } label: {
+                    HStack(spacing: 6) {
+                        if isCheckingUpdate {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        Text(isCheckingUpdate ? "正在检查…" : "检查更新")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isCheckingUpdate)
+
                 Button("提交问题与反馈") {
                     if let url = URL(string: "https://github.com/woodti/noda/issues") {
                         NSWorkspace.shared.open(url)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
 
                 Button("查看开源仓库") {
                     if let url = URL(string: "https://github.com/woodti/noda") {
@@ -175,8 +223,79 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.bordered)
             }
+
+            if let updateResult {
+                updateResultBanner(updateResult)
+            }
             Spacer()
         }
         .padding(24)
+    }
+
+    @ViewBuilder
+    private func updateResultBanner(_ result: UpdateCheckResult) -> some View {
+        switch result {
+        case .upToDate(let current):
+            Label("当前 v\(current) 已是最新版本", systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+
+        case .updateAvailable(let latest, let releaseURL, _):
+            VStack(spacing: 8) {
+                Label("发现新版本 v\(latest)", systemImage: "sparkles")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                HStack(spacing: 8) {
+                    Button("前往下载页") {
+                        NSWorkspace.shared.open(releaseURL)
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+
+                    Button(copiedBrewCommand ? "已复制命令" : "复制 brew 升级命令") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(UpdateChecker.brewUpgradeCommand, forType: .string)
+                        copiedBrewCommand = true
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(10)
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func runAIConnectionTest() {
+        isTestingAI = true
+        aiTestMessage = nil
+        let snapshot = store.aiSettings
+        Task { @MainActor in
+            let res = await AIDiagramService.testConnection(settings: snapshot)
+            isTestingAI = false
+            switch res {
+            case .success(let msg):
+                aiTestSucceeded = true
+                aiTestMessage = msg
+            case .failure(let err):
+                aiTestSucceeded = false
+                aiTestMessage = err.localizedDescription
+            }
+        }
+    }
+
+    private func runUpdateCheck() {
+        isCheckingUpdate = true
+        copiedBrewCommand = false
+        Task { @MainActor in
+            updateResult = await UpdateChecker.checkLatestRelease()
+            isCheckingUpdate = false
+        }
     }
 }

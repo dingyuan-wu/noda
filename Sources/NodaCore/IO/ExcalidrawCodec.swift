@@ -117,11 +117,11 @@ public enum ExcalidrawCodec {
         let file = ExcalidrawFile(
             type: "excalidraw",
             version: 2,
-            source: "https://github.com/noda-app/noda",
+            source: "https://github.com/woodti/noda",
             elements: out
         )
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(file)
     }
 

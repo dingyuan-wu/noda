@@ -332,11 +332,13 @@ public enum AIDiagramService {
 
         case .customOpenAI:
             let key = settings.customAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !key.isEmpty else {
+            let normalizedEndpoint = normalizedChatCompletionsEndpoint(settings.customBaseURL)
+            let isLocal = isLocalEndpoint(normalizedEndpoint)
+            guard !key.isEmpty || isLocal else {
                 throw AIDiagramError.missingAPIKey("请在设置中填入自定义 API Key。")
             }
             let raw = try await callChatCompletions(
-                endpoint: settings.customBaseURL,
+                endpoint: normalizedEndpoint,
                 apiKey: key,
                 model: settings.customModel,
                 systemPrompt: systemPrompt,
@@ -344,6 +346,81 @@ public enum AIDiagramService {
                 temperature: settings.temperature
             )
             return (raw, settings.customModel)
+        }
+    }
+
+    /// Normalizes common OpenAI-compatible base URLs (e.g. `https://host/v1` -> `https://host/v1/chat/completions`).
+    public static func normalizedChatCompletionsEndpoint(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return trimmed }
+        let noTrailing = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+        if noTrailing.lowercased().hasSuffix("/chat/completions") {
+            return noTrailing
+        }
+        if noTrailing.lowercased().hasSuffix("/v1") || noTrailing.lowercased().hasSuffix("/openai") {
+            return noTrailing + "/chat/completions"
+        }
+        return noTrailing
+    }
+
+    public static func isLocalEndpoint(_ endpoint: String) -> Bool {
+        guard let host = URL(string: endpoint)?.host?.lowercased() else { return false }
+        return host == "localhost" || host == "127.0.0.1" || host == "::1"
+    }
+
+    /// Tests the active AI provider configuration and returns a concise Chinese status message with latency.
+    public static func testConnection(settings: AISettings) async -> Result<String, Error> {
+        let start = Date()
+        switch settings.provider {
+        case .appleIntelligence:
+            if isAppleIntelligenceAvailable {
+                return .success("Apple Intelligence 端侧模型已就绪（本地离线可用）")
+            } else {
+                return .failure(AIDiagramError.appleIntelligenceUnavailable("当前设备未启用或不支持 Apple Intelligence，请切换 DeepSeek 或自定义接口。"))
+            }
+
+        case .deepseekFlash:
+            guard let apiKey = resolvedDeepSeekAPIKey(override: settings.customAPIKey.isEmpty ? nil : settings.customAPIKey) else {
+                return .failure(AIDiagramError.missingAPIKey("未检测到 DEEPSEEK_API，请检查 ~/.env 或填入覆盖 Key。"))
+            }
+            do {
+                let endpoint = normalizedChatCompletionsEndpoint(settings.deepseekBaseURL)
+                _ = try await callChatCompletions(
+                    endpoint: endpoint,
+                    apiKey: apiKey,
+                    model: settings.deepseekModel,
+                    systemPrompt: "Reply briefly with OK.",
+                    userPrompt: "OK",
+                    temperature: 0.0,
+                    timeout: 15
+                )
+                let ms = Int(Date().timeIntervalSince(start) * 1000)
+                return .success("连接成功 · DeepSeek (\(settings.deepseekModel)) · \(ms)ms")
+            } catch {
+                return .failure(error)
+            }
+
+        case .customOpenAI:
+            let endpoint = normalizedChatCompletionsEndpoint(settings.customBaseURL)
+            let key = settings.customAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty || isLocalEndpoint(endpoint) else {
+                return .failure(AIDiagramError.missingAPIKey("请先填入 API Key（本地 localhost / Ollama 可留空）。"))
+            }
+            do {
+                _ = try await callChatCompletions(
+                    endpoint: endpoint,
+                    apiKey: key,
+                    model: settings.customModel,
+                    systemPrompt: "Reply briefly with OK.",
+                    userPrompt: "OK",
+                    temperature: 0.0,
+                    timeout: 15
+                )
+                let ms = Int(Date().timeIntervalSince(start) * 1000)
+                return .success("连接成功 · \(settings.customModel) · \(ms)ms")
+            } catch {
+                return .failure(error)
+            }
         }
     }
 
@@ -368,9 +445,11 @@ public enum AIDiagramService {
         model: String,
         systemPrompt: String,
         userPrompt: String,
-        temperature: Double
+        temperature: Double,
+        timeout: TimeInterval = 60
     ) async throws -> String {
-        guard let url = URL(string: endpoint) else {
+        let normalized = normalizedChatCompletionsEndpoint(endpoint)
+        guard let url = URL(string: normalized) else {
             throw AIDiagramError.networkFailure("无效的 API Endpoint: \(endpoint)")
         }
 
@@ -400,9 +479,11 @@ public enum AIDiagramService {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if !apiKey.isEmpty {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
 
         let payload = ChatRequest(
             model: model,

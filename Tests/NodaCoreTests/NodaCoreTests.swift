@@ -624,4 +624,52 @@ struct NodaCoreTests {
         #expect(galleryHits[boardURL] != nil)
         #expect(galleryHits[boardURL]?.badge == "表格")
     }
+
+    @Test("UpdateChecker parses semantic versions and evaluates update availability")
+    func updateCheckerSemantics() {
+        #expect(AppVersion("v0.1.2")! > AppVersion("0.1.1")!)
+        #expect(AppVersion("1.0.0")! > AppVersion("0.9.9")!)
+        #expect(AppVersion("v0.1.1-beta") == AppVersion("0.1.1"))
+        #expect(AppVersion("invalid") == nil)
+
+        let url = URL(string: "https://github.com/woodti/noda/releases/tag/v0.2.0")!
+        let newer = UpdateChecker.evaluate(currentVersion: "0.1.1", latestTag: "v0.2.0", releaseURL: url)
+        #expect(newer == .updateAvailable(latestVersion: "0.2.0", releaseURL: url, releaseNotes: ""))
+
+        let same = UpdateChecker.evaluate(currentVersion: "0.1.1", latestTag: "v0.1.1", releaseURL: url)
+        #expect(same == .upToDate(currentVersion: "0.1.1"))
+    }
+
+    @Test("AIDiagramService normalizes OpenAI-compatible endpoints and detects localhost")
+    func aiEndpointNormalization() {
+        #expect(
+            AIDiagramService.normalizedChatCompletionsEndpoint("https://api.example.com/v1")
+                == "https://api.example.com/v1/chat/completions"
+        )
+        #expect(
+            AIDiagramService.normalizedChatCompletionsEndpoint("http://localhost:11434/v1/")
+                == "http://localhost:11434/v1/chat/completions"
+        )
+        #expect(
+            AIDiagramService.normalizedChatCompletionsEndpoint("https://api.deepseek.com/chat/completions")
+                == "https://api.deepseek.com/chat/completions"
+        )
+        #expect(AIDiagramService.isLocalEndpoint("http://localhost:11434/v1/chat/completions"))
+        #expect(AIDiagramService.isLocalEndpoint("http://127.0.0.1:8080/v1"))
+        #expect(!AIDiagramService.isLocalEndpoint("https://api.openai.com/v1/chat/completions"))
+    }
+
+    @Test("Excalidraw export embeds official repo URL and dark midnight hachure renders cleanly")
+    func excalidrawURLAndDarkCanvasRender() throws {
+        var doc = BoardDocument.sampleWelcomeBoard()
+        let exported = try ExcalidrawCodec.exportData(from: doc)
+        let jsonString = String(decoding: exported, as: UTF8.self)
+        #expect(jsonString.contains("https://github.com/woodti/noda"))
+        #expect(!jsonString.contains("noda-app"))
+
+        doc.themePreset = .midnight
+        doc.renderStyle = .sketchy
+        let png = CanvasRenderer.renderPNGData(for: doc, scale: 1.0)
+        #expect(png != nil && (png?.count ?? 0) > 1000)
+    }
 }

@@ -35,6 +35,9 @@ struct AIDiagramSheet: View {
     @State private var replaceCanvas: Bool = false
     @State private var applySkillStyle: Bool = true
     @State private var isGenerating: Bool = false
+    @State private var isTestingConnection: Bool = false
+    @State private var connectionTestMessage: String?
+    @State private var connectionTestOK: Bool = false
     @State private var errorMessage: String?
     @State private var providerBadge: String?
     @State private var editingSkill: DiagramSkill?
@@ -582,10 +585,54 @@ struct AIDiagramSheet: View {
                     labeledField("Endpoint", text: $store.aiSettings.customBaseURL, placeholder: "https://api.openai.com/v1/chat/completions")
                     labeledField("Model", text: $store.aiSettings.customModel, placeholder: "gpt-4o-mini")
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("API Key").font(.caption).foregroundStyle(.secondary)
+                        Text("API Key（本地 Ollama 可留空）").font(.caption).foregroundStyle(.secondary)
                         SecureField("sk-...", text: $store.aiSettings.customAPIKey)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12))
+                    }
+                }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        isTestingConnection = true
+                        connectionTestMessage = nil
+                        let snapshot = store.aiSettings
+                        Task { @MainActor in
+                            let res = await AIDiagramService.testConnection(settings: snapshot)
+                            isTestingConnection = false
+                            switch res {
+                            case .success(let msg):
+                                connectionTestOK = true
+                                connectionTestMessage = msg
+                            case .failure(let err):
+                                connectionTestOK = false
+                                connectionTestMessage = err.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isTestingConnection {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "bolt.horizontal.circle")
+                            }
+                            Text(isTestingConnection ? "测试中…" : "测试模型连接")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isTestingConnection)
+
+                    if let connectionTestMessage {
+                        Label(
+                            connectionTestMessage,
+                            systemImage: connectionTestOK ? "checkmark.circle.fill" : "xmark.octagon.fill"
+                        )
+                        .font(.system(size: 11))
+                        .foregroundStyle(connectionTestOK ? Color.green : Color.red)
                     }
                 }
             }
@@ -612,7 +659,7 @@ struct AIDiagramSheet: View {
         case .appleIntelligence:
             return AIDiagramService.isAppleIntelligenceAvailable
         case .customOpenAI:
-            return !store.aiSettings.customAPIKey.isEmpty
+            return !store.aiSettings.customAPIKey.isEmpty || AIDiagramService.isLocalEndpoint(store.aiSettings.customBaseURL)
         }
     }
 

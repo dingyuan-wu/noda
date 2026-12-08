@@ -61,6 +61,7 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
     private var editingTableCell: (row: Int, col: Int)?
     private var trackingArea: NSTrackingArea?
     private var lastRightClickWorld: Point2D = .zero
+    private var commitObserver: NSObjectProtocol?
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -71,6 +72,21 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         wantsLayer = true
         layer?.drawsAsynchronously = true
         registerForDraggedTypes([.fileURL, .png, .tiff])
+        commitObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name("NodaCommitPendingEdits"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.commitInlineEditing()
+            }
+        }
+    }
+
+    isolated deinit {
+        if let commitObserver {
+            NotificationCenter.default.removeObserver(commitObserver)
+        }
     }
 
     @available(*, unavailable)
@@ -1121,6 +1137,7 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
                 el.translate(dx: dx, dy: dy)
             }
         }
+        store.saveCurrentBoard(silent: true)
         needsDisplay = true
     }
 
@@ -1278,6 +1295,11 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        // Never intercept Enter / Esc / Tab while Chinese/CJK IME composition is active!
+        if textView.hasMarkedText() {
+            return false
+        }
+
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
             commitInlineEditing()
             return true

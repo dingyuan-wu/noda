@@ -4,9 +4,30 @@ import NodaCore
 import SwiftUI
 
 final class NodaAppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor var pendingOpenURLs: [URL] = []
+    @MainActor var onOpenURLs: (([URL]) -> Void)?
+    @MainActor var onWillTerminate: (() -> Void)?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            if let handler = onOpenURLs {
+                handler(urls)
+            } else {
+                pendingOpenURLs.append(contentsOf: urls)
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            NotificationCenter.default.post(name: Notification.Name("NodaCommitPendingEdits"), object: nil)
+            onWillTerminate?()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -26,6 +47,22 @@ struct NodaApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(store: store)
+                .onAppear {
+                    appDelegate.onOpenURLs = { urls in
+                        openSupportedFiles(urls)
+                    }
+                    appDelegate.onWillTerminate = {
+                        store.saveCurrentBoard(silent: true)
+                    }
+                    if !appDelegate.pendingOpenURLs.isEmpty {
+                        let urls = appDelegate.pendingOpenURLs
+                        appDelegate.pendingOpenURLs.removeAll()
+                        openSupportedFiles(urls)
+                    }
+                }
+                .onOpenURL { url in
+                    openSupportedFiles([url])
+                }
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     if let url = SpotlightIndexer.boardURL(from: activity) {
                         store.openBoard(at: url)
@@ -35,6 +72,12 @@ struct NodaApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1380, height: 860)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    checkForUpdatesInteractively()
+                }
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("画廊与文件夹总览") {
                     store.isGalleryVisible.toggle()
@@ -287,6 +330,58 @@ struct NodaApp: App {
 
         Settings {
             SettingsView(store: store)
+        }
+    }
+
+    @MainActor
+    private func openSupportedFiles(_ urls: [URL]) {
+        for url in urls {
+            let ext = url.pathExtension.lowercased()
+            if ext == BoardDocument.fileExtension || ext == "excalidraw" {
+                store.openBoard(at: url)
+                return
+            }
+        }
+    }
+
+    @MainActor
+    private func checkForUpdatesInteractively() {
+        store.statusMessage = "正在检查更新…"
+        Task { @MainActor in
+            let result = await UpdateChecker.checkLatestRelease()
+            store.statusMessage = nil
+            let alert = NSAlert()
+            switch result {
+            case .upToDate(let current):
+                alert.alertStyle = .informational
+                alert.messageText = "已是最新版本"
+                alert.informativeText = "当前使用的诺达画板 v\(current) 已是 GitHub 最新正式版本。"
+                alert.addButton(withTitle: "好")
+                alert.runModal()
+
+            case .updateAvailable(let latest, let releaseURL, _):
+                alert.alertStyle = .informational
+                alert.messageText = "发现新版本 v\(latest)"
+                alert.informativeText = "当前版本为 v\(UpdateChecker.currentBundleVersion())。\n你可以前往 GitHub Release 下载最新公证版 DMG，或通过 Homebrew 一键升级。"
+                alert.addButton(withTitle: "打开下载页")
+                alert.addButton(withTitle: "复制 brew 升级命令")
+                alert.addButton(withTitle: "稍后")
+                let resp = alert.runModal()
+                if resp == .alertFirstButtonReturn {
+                    NSWorkspace.shared.open(releaseURL)
+                } else if resp == .alertSecondButtonReturn {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(UpdateChecker.brewUpgradeCommand, forType: .string)
+                    store.statusMessage = "已复制：\(UpdateChecker.brewUpgradeCommand)"
+                }
+
+            case .failed(let message):
+                alert.alertStyle = .warning
+                alert.messageText = "检查更新失败"
+                alert.informativeText = message
+                alert.addButton(withTitle: "好")
+                alert.runModal()
+            }
         }
     }
 }

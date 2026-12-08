@@ -340,7 +340,7 @@ public enum CanvasRenderer {
                 context.fill(element.frame.cgRect)
             } else {
                 let tint = element.fillColor.rgba
-                context.setFillColor(CGColor(srgbRed: tint.r, green: tint.g, blue: tint.b, alpha: darkCanvas ? 0.24 : 0.44))
+                context.setFillColor(CGColor(srgbRed: tint.r, green: tint.g, blue: tint.b, alpha: darkCanvas ? 0.16 : 0.44))
                 context.fill(element.frame.cgRect)
 
                 let hachure = RoughEngine.hachureFillPath(
@@ -349,7 +349,11 @@ public enum CanvasRenderer {
                     roughness: roughness,
                     seed: element.seed
                 )
-                context.setStrokeColor(element.fillColor.cgColor(darkCanvas: false))
+                if darkCanvas {
+                    context.setStrokeColor(CGColor(srgbRed: tint.r, green: tint.g, blue: tint.b, alpha: 0.28))
+                } else {
+                    context.setStrokeColor(element.fillColor.cgColor(darkCanvas: false))
+                }
                 context.setLineWidth(max(element.strokeWidth * 0.8, 1.3))
                 context.setLineCap(.round)
                 context.addPath(hachure)
@@ -429,6 +433,8 @@ public enum CanvasRenderer {
             let textColor: CGColor
             if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
                 textColor = CanvasColor.ink.cgColor(darkCanvas: false)
+            } else if darkCanvas && !filledLightCard {
+                textColor = liftedForDarkCanvas(element.strokeColor, fallback: strokeCG)
             } else {
                 textColor = strokeCG
             }
@@ -1196,6 +1202,20 @@ public enum CanvasRenderer {
         }
         context.strokePath()
         context.restoreGState()
+    }
+
+    private static func liftedForDarkCanvas(_ color: CanvasColor, fallback: CGColor) -> CGColor {
+        if color.hex == CanvasColor.ink.hex {
+            return fallback
+        }
+        let c = color.rgba
+        let luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        guard luminance < 0.45 else { return fallback }
+        let lift = min(0.55, (0.48 - luminance) * 1.15)
+        let r = min(1.0, c.r + (1.0 - c.r) * lift)
+        let g = min(1.0, c.g + (1.0 - c.g) * lift)
+        let b = min(1.0, c.b + (1.0 - c.b) * lift)
+        return CGColor(srgbRed: r, green: g, blue: b, alpha: c.a)
     }
 
     private static func applyDash(_ style: StrokeStyleKind, lineWidth: Double, in context: CGContext) {
