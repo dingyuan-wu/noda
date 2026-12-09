@@ -5,6 +5,7 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var store: BoardStore
     @State private var showThemePopover = false
+    @Namespace private var hudGlassNS
 
     var body: some View {
         ZStack {
@@ -37,156 +38,168 @@ struct ContentView: View {
 
             // Floating macOS 26 Liquid Glass HUD
             VStack(spacing: 0) {
-                // Top bar: Left Title Pill | Center Airy Tool Dock | Right Utility Pill
-                HStack(alignment: .center, spacing: 10) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 6) {
-                            Button {
-                                withAnimation(.snappy) {
-                                    store.isGalleryVisible = true
+                // Unified Top Glass Container (Title | Tool Dock | Utility Pill + Morphing Selection Bar)
+                GlassEffectContainer(spacing: 10) {
+                    VStack(spacing: 8) {
+                        HStack(alignment: .center, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.isGalleryVisible = true
+                                    }
+                                } label: {
+                                    Image(systemName: "square.grid.2x2")
+                                        .frame(width: 24, height: 24)
                                 }
-                            } label: {
-                                Image(systemName: "square.grid.2x2")
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("画廊与文件夹总览 (⇧⌘O)")
+                                .buttonStyle(.plain)
+                                .help("画廊与文件夹总览 (⇧⌘O)")
 
-                            Button {
-                                withAnimation(.snappy) {
-                                    store.isSidebarVisible.toggle()
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.isSidebarVisible.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "sidebar.left")
+                                        .frame(width: 24, height: 24)
                                 }
-                            } label: {
-                                Image(systemName: "sidebar.left")
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("显示/隐藏侧边栏（画板 / 组件 / Skills）")
+                                .buttonStyle(.plain)
+                                .help("显示/隐藏侧边栏（画板 / 组件 / Skills）")
 
-                            Divider().frame(height: 15)
+                                Divider().frame(height: 15)
 
-                            TextField("画板标题", text: Binding(
-                                get: { store.document.title },
-                                set: {
-                                    store.document.title = $0
-                                    store.bumpRevision()
+                                TextField("画板标题", text: Binding(
+                                    get: { store.document.title },
+                                    set: {
+                                        store.document.title = $0
+                                        store.bumpRevision()
+                                    }
+                                ))
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(minWidth: 96, maxWidth: 160)
+                                .onSubmit {
+                                    store.saveCurrentBoard(silent: true)
                                 }
-                            ))
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(minWidth: 96, maxWidth: 160)
-                            .onSubmit {
-                                store.saveCurrentBoard(silent: true)
                             }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .glassEffectID("top-title", in: hudGlassNS)
+                            .padding(.leading, 68)
+
+                            Spacer(minLength: 6)
+
+                            FloatingToolbarView(store: store, glassNamespace: hudGlassNS)
+
+                            Spacer(minLength: 6)
+
+                            HStack(spacing: 5) {
+                                // 1-click Canvas Background & Theme quick popover
+                                Button {
+                                    showThemePopover.toggle()
+                                } label: {
+                                    Image(systemName: "paintpalette")
+                                        .frame(width: 25, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help("切换画布背景主题与底纹")
+                                .popover(isPresented: $showThemePopover, arrowEdge: .bottom) {
+                                    quickThemePopover
+                                }
+
+                                Button {
+                                    store.copyCanvasAsPNG()
+                                } label: {
+                                    Image(systemName: "photo.on.rectangle")
+                                        .frame(width: 25, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help("复制 2× 高清 PNG 到剪贴板 (⇧⌘C)")
+
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.isSearchVisible.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "magnifyingglass")
+                                        .frame(width: 25, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help("搜索节点、表格与全部本地画板 (⌘F)")
+
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.isCommandPaletteVisible.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "command")
+                                        .frame(width: 25, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help("命令面板 (⌘K)")
+
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.isInspectorVisible.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "sidebar.right")
+                                        .foregroundStyle(store.isInspectorVisible ? Color.accentColor : Color.primary)
+                                        .frame(width: 25, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help("显示/隐藏详细属性与背景设置面板")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .glassEffectID("top-utils", in: hudGlassNS)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                    }
-                    .padding(.leading, 68)
-
-                    Spacer(minLength: 6)
-
-                    FloatingToolbarView(store: store)
-
-                    Spacer(minLength: 6)
-
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 5) {
-                            // 1-click Canvas Background & Theme quick popover
-                            Button {
-                                showThemePopover.toggle()
-                            } label: {
-                                Image(systemName: "paintpalette")
-                                    .frame(width: 25, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("切换画布背景主题与底纹")
-                            .popover(isPresented: $showThemePopover, arrowEdge: .bottom) {
-                                quickThemePopover
-                            }
-
-                            Button {
-                                store.copyCanvasAsPNG()
-                            } label: {
-                                Image(systemName: "photo.on.rectangle")
-                                    .frame(width: 25, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("复制 2× 高清 PNG 到剪贴板 (⇧⌘C)")
-
-                            Button {
-                                withAnimation(.snappy) {
-                                    store.isSearchVisible.toggle()
-                                }
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                                    .frame(width: 25, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("搜索节点、表格与全部本地画板 (⌘F)")
-
-                            Button {
-                                store.isCommandPaletteVisible.toggle()
-                            } label: {
-                                Image(systemName: "command")
-                                    .frame(width: 25, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("命令面板 (⌘K)")
-
-                            Button {
-                                withAnimation(.snappy) {
-                                    store.isInspectorVisible.toggle()
-                                }
-                            } label: {
-                                Image(systemName: "sidebar.right")
-                                    .foregroundStyle(store.isInspectorVisible ? Color.accentColor : Color.primary)
-                                    .frame(width: 25, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .help("显示/隐藏详细属性与背景设置面板")
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-
-                // Contextual Floating Selection Action Bar (appears cleanly when elements are selected!)
-                if !store.selectedIDs.isEmpty {
-                    FloatingSelectionBarView(store: store)
+                        .padding(.horizontal, 16)
                         .padding(.top, 8)
+
+                        // Contextual Floating Selection Action Bar (liquid-morphs smoothly beneath dock!)
+                        if !store.selectedIDs.isEmpty {
+                            FloatingSelectionBarView(store: store, glassNamespace: hudGlassNS)
+                        }
+                    }
+                    .animation(.snappy(duration: 0.26), value: store.selectedIDs.isEmpty)
                 }
 
                 // Middle region: Left Drawer | Open Canvas | Right Search + Inspector
-                HStack(alignment: .top) {
-                    if store.isSidebarVisible {
-                        WorkspaceSidebarView(store: store)
-                            .padding(.leading, 14)
-                            .padding(.top, 10)
-                            .padding(.bottom, 12)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 10) {
-                        if store.isSearchVisible {
-                            SearchOverlayView(store: store)
-                                .transition(.move(edge: .top).combined(with: .opacity))
+                GlassEffectContainer(spacing: 12) {
+                    HStack(alignment: .top) {
+                        if store.isSidebarVisible {
+                            WorkspaceSidebarView(store: store)
+                                .glassEffectID("left-drawer", in: hudGlassNS)
+                                .padding(.leading, 14)
+                                .padding(.top, 10)
+                                .padding(.bottom, 12)
+                                .transition(.move(edge: .leading).combined(with: .opacity))
                         }
 
-                        if store.isInspectorVisible {
-                            InspectorPanelView(store: store)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        Spacer()
+
+                        VStack(alignment: .trailing, spacing: 10) {
+                            if store.isSearchVisible {
+                                SearchOverlayView(store: store)
+                                    .glassEffectID("search-overlay", in: hudGlassNS)
+                                    .transition(.move(edge: .top).combined(with: .opacity))
+                            }
+
+                            if store.isInspectorVisible {
+                                InspectorPanelView(store: store)
+                                    .glassEffectID("right-inspector", in: hudGlassNS)
+                                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                            }
                         }
+                        .padding(.trailing, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 12)
                     }
-                    .padding(.trailing, 14)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
+                    .animation(.snappy(duration: 0.26), value: store.isSidebarVisible)
+                    .animation(.snappy(duration: 0.26), value: store.isSearchVisible)
+                    .animation(.snappy(duration: 0.26), value: store.isInspectorVisible)
                 }
 
                 Spacer(minLength: 0)

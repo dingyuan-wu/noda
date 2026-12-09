@@ -5,6 +5,7 @@ import SwiftUI
 /// staying visible even while inline-editing so typography changes apply live!
 struct FloatingSelectionBarView: View {
     @Bindable var store: BoardStore
+    var glassNamespace: Namespace.ID
     @State private var showStrokePopover = false
     @State private var showFillPopover = false
     @State private var showFontSizePopover = false
@@ -31,8 +32,7 @@ struct FloatingSelectionBarView: View {
 
     var body: some View {
         if let active {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 6) {
+            HStack(spacing: 6) {
                     // 1. Direct "Edit Text" button (so users never have to guess double-click!)
                     if store.selectedIDs.count == 1 && supportsTypography && active.kind != .table {
                         let isEditing = store.editingElementID == active.id
@@ -311,10 +311,10 @@ struct FloatingSelectionBarView: View {
                     .buttonStyle(.plain)
                     .help("删除 (⌫)")
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectID("selection-bar", in: glassNamespace)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }

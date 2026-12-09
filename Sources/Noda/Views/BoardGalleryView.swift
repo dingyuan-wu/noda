@@ -20,6 +20,7 @@ struct BoardGalleryView: View {
     @State private var newFolderName: String = ""
     @State private var renamingFolder: BoardFolder?
     @State private var renameFolderDraft: String = ""
+    @Namespace private var galleryGlassNS
 
     private var allFlatFolders: [BoardFolder] {
         store.workspace.flatFolders()
@@ -79,98 +80,83 @@ struct BoardGalleryView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Left: Native Folder Navigation Rail
-            VStack(alignment: .leading, spacing: 0) {
+        NavigationSplitView {
+            // Native macOS 26 Floating Liquid Glass Sidebar
+            List {
+                Section("画板库") {
+                    smartRow(
+                        title: "全部画板",
+                        icon: "square.grid.2x2",
+                        count: store.boards.count,
+                        selected: !store.showPinnedOnly && store.selectedFolderFilter == nil
+                    ) {
+                        store.showPinnedOnly = false
+                        store.selectedFolderFilter = nil
+                    }
+
+                    smartRow(
+                        title: "已置顶",
+                        icon: "pin.fill",
+                        count: store.boards.filter(\.isPinned).count,
+                        selected: store.showPinnedOnly
+                    ) {
+                        store.showPinnedOnly = true
+                        store.selectedFolderFilter = nil
+                    }
+
+                    smartRow(
+                        title: "未分组",
+                        icon: "tray",
+                        count: store.boards.filter { $0.folderPath.isEmpty }.count,
+                        selected: !store.showPinnedOnly && store.selectedFolderFilter == ""
+                    ) {
+                        store.showPinnedOnly = false
+                        store.selectedFolderFilter = ""
+                    }
+                }
+
+                Section {
+                    if store.folders.isEmpty {
+                        Text("点击右侧按钮新建文件夹来分类整理画板")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 4)
+                    } else {
+                        ForEach(store.folders) { folder in
+                            folderTreeRow(folder, depth: 0)
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("文件夹")
+                        Spacer()
+                        Button {
+                            newFolderParentPath = ""
+                            newFolderName = ""
+                            isCreatingFolder = true
+                        } label: {
+                            Image(systemName: "folder.badge.plus")
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 6)
+                        .help("新建文件夹")
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .safeAreaInset(edge: .top, spacing: 0) {
                 HStack {
                     Text("诺达画板")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Spacer()
-                    Button {
-                        store.isGalleryVisible = false
-                    } label: {
-                        Label("返回画布", systemImage: "arrow.uturn.left")
-                            .font(.system(size: 11.5))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
-                .padding(.leading, 76)
-                .padding(.trailing, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 12)
-
-                Divider()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        smartRow(
-                            title: "全部画板",
-                            icon: "square.grid.2x2",
-                            count: store.boards.count,
-                            selected: !store.showPinnedOnly && store.selectedFolderFilter == nil
-                        ) {
-                            store.showPinnedOnly = false
-                            store.selectedFolderFilter = nil
-                        }
-
-                        smartRow(
-                            title: "已置顶",
-                            icon: "pin.fill",
-                            count: store.boards.filter(\.isPinned).count,
-                            selected: store.showPinnedOnly
-                        ) {
-                            store.showPinnedOnly = true
-                            store.selectedFolderFilter = nil
-                        }
-
-                        smartRow(
-                            title: "未分组",
-                            icon: "tray",
-                            count: store.boards.filter { $0.folderPath.isEmpty }.count,
-                            selected: !store.showPinnedOnly && store.selectedFolderFilter == ""
-                        ) {
-                            store.showPinnedOnly = false
-                            store.selectedFolderFilter = ""
-                        }
-
-                        HStack {
-                            Text("文件夹")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button {
-                                newFolderParentPath = ""
-                                newFolderName = ""
-                                isCreatingFolder = true
-                            } label: {
-                                Image(systemName: "folder.badge.plus")
-                                    .font(.system(size: 12))
-                            }
-                            .buttonStyle(.plain)
-                            .help("新建文件夹")
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-
-                        if store.folders.isEmpty {
-                            Text("点击右上角新建文件夹来分类整理画板")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                        } else {
-                            ForEach(store.folders) { folder in
-                                folderTreeRow(folder, depth: 0)
-                            }
-                        }
-                    }
-                    .padding(10)
-                }
-
-                Divider()
-
+                .padding(.horizontal, 16)
+                .padding(.top, 26)
+                .padding(.bottom, 6)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 HStack {
                     Button {
                         NSWorkspace.shared.open(store.workspace.rootURL)
@@ -179,6 +165,7 @@ struct BoardGalleryView: View {
                             .font(.system(size: 11.5))
                     }
                     .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
                     Spacer()
                     Text("\(store.boards.count) 个画板")
                         .font(.caption)
@@ -187,70 +174,10 @@ struct BoardGalleryView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
-            .frame(width: 248)
-            .background(.regularMaterial)
-
-            Divider()
-
-            // Right: Gallery Grid with Live Rendered Thumbnails
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Text(headerTitle)
-                        .font(.system(size: 18, weight: .semibold))
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        TextField("全文搜索画板、节点、导图、表格（支持拼音）…", text: $searchText)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12.5))
-                            .focused($isSearchFocused)
-                            .frame(width: 240)
-                        if !searchText.isEmpty {
-                            Button { searchText = "" } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
-
-                    Picker("排序", selection: $sortOption) {
-                        ForEach(SortOption.allCases) { opt in
-                            Text(opt.rawValue).tag(opt)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 105)
-
-                    Button {
-                        FileIOHelper.openBoard(into: store)
-                    } label: {
-                        Label("导入", systemImage: "square.and.arrow.down")
-                    }
-                    .controlSize(.regular)
-
-                    Button {
-                        store.createNewBoard(
-                            title: "画板 \(store.boards.count + 1)",
-                            inFolder: store.selectedFolderFilter ?? ""
-                        )
-                    } label: {
-                        Label("新建画板", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-
-                Divider()
-
+            .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 300)
+        } detail: {
+            // Right: Edge-to-Edge Gallery Grid scrolling cleanly beneath Floating Liquid Glass Header
+            Group {
                 if visibleBoards.isEmpty {
                     ContentUnavailableView {
                         Label("此分类下暂无画板", systemImage: "rectangle.on.rectangle.angled")
@@ -263,7 +190,7 @@ struct BoardGalleryView: View {
                                 inFolder: store.selectedFolderFilter ?? ""
                             )
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -282,12 +209,18 @@ struct BoardGalleryView: View {
                                 )
                             }
                         }
-                        .padding(24)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 10)
+                        .padding(.bottom, 28)
                     }
                 }
             }
             .background(Color(nsColor: .windowBackgroundColor))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                galleryFloatingHeader
+            }
         }
+        .navigationSplitViewStyle(.balanced)
         .alert("新建文件夹", isPresented: $isCreatingFolder) {
             TextField("例如：系统架构 / 产品方案", text: $newFolderName)
             Button("取消", role: .cancel) {}
@@ -321,6 +254,99 @@ struct BoardGalleryView: View {
         }
     }
 
+    private var galleryFloatingHeader: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    withAnimation(.snappy) {
+                        store.isGalleryVisible = false
+                    }
+                } label: {
+                    Label("返回画布", systemImage: "chevron.left")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("gallery-back", in: galleryGlassNS)
+
+                Text(headerTitle)
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.leading, 4)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("全文搜索画板、节点、导图、表格（支持拼音）…", text: $searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .focused($isSearchFocused)
+                        .frame(width: 232)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("gallery-search", in: galleryGlassNS)
+
+                HStack(spacing: 8) {
+                    Picker("排序", selection: $sortOption) {
+                        ForEach(SortOption.allCases) { opt in
+                            Text(opt.rawValue).tag(opt)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 96)
+
+                    Divider().frame(height: 14)
+
+                    Button {
+                        FileIOHelper.openBoard(into: store)
+                    } label: {
+                        Label("导入", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .help("打开或导入 .noda / .excalidraw")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("gallery-tools", in: galleryGlassNS)
+
+                Button {
+                    store.createNewBoard(
+                        title: "画板 \(store.boards.count + 1)",
+                        inFolder: store.selectedFolderFilter ?? ""
+                    )
+                } label: {
+                    Label("新建画板", systemImage: "plus")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+                .glassEffectID("gallery-new", in: galleryGlassNS)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+        }
+    }
+
     private func smartRow(title: String, icon: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
@@ -344,6 +370,7 @@ struct BoardGalleryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
     }
 
     private func folderTreeRow(_ folder: BoardFolder, depth: Int) -> AnyView {
@@ -403,6 +430,7 @@ struct BoardGalleryView: View {
                     folderTreeRow(child, depth: depth + 1)
                 }
             }
+            .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
         )
     }
 }

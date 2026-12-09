@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FloatingToolbarView: View {
     @Bindable var store: BoardStore
+    var glassNamespace: Namespace.ID
     @State private var lastShapeTool: CanvasTool = .roundedRectangle
     @State private var showShapePicker = false
 
@@ -13,8 +14,7 @@ struct FloatingToolbarView: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 4) {
+        HStack(spacing: 4) {
                 toolButton(.select)
                 toolButton(.hand)
 
@@ -94,10 +94,10 @@ struct FloatingToolbarView: View {
                 toolButton(.table)
                 toolButton(.frame)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .glassEffect(.regular.interactive(), in: .capsule)
-        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectID("top-dock", in: glassNamespace)
         .onChange(of: store.activeTool) { _, newTool in
             if shapeTools.contains(newTool) {
                 lastShapeTool = newTool
@@ -136,11 +136,12 @@ struct BottomOverlayBarsView: View {
     @Bindable var store: BoardStore
     @State private var renamingPageID: UUID?
     @State private var renameDraft: String = ""
+    @Namespace private var bottomGlassNS
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            // Left: Undo/Redo + Zoom controls
-            GlassEffectContainer(spacing: 8) {
+        GlassEffectContainer(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 10) {
+                // Left: Undo/Redo + Zoom controls
                 HStack(spacing: 5) {
                     Button { store.undo() } label: {
                         Image(systemName: "arrow.uturn.backward")
@@ -190,10 +191,9 @@ struct BottomOverlayBarsView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .glassEffect(.regular.interactive(), in: .capsule)
-            }
+                .glassEffectID("bottom-zoom", in: bottomGlassNS)
 
-            // Center-left: Multi-Page Tabs Pill
-            GlassEffectContainer(spacing: 6) {
+                // Center-left: Multi-Page Tabs Pill
                 HStack(spacing: 4) {
                     ForEach(store.document.pages) { page in
                         let isActive = page.id == store.document.activePageID
@@ -255,52 +255,58 @@ struct BottomOverlayBarsView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .glassEffect(.regular.interactive(), in: .capsule)
-            }
+                .glassEffectID("bottom-pages", in: bottomGlassNS)
 
-            Spacer()
+                Spacer()
 
-            if let message = store.statusMessage {
-                Text(message)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .glassEffect(.regular, in: .capsule)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .task(id: message) {
-                        try? await Task.sleep(for: .seconds(2.8))
-                        if store.statusMessage == message {
-                            withAnimation { store.statusMessage = nil }
+                if let message = store.statusMessage {
+                    Text(message)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .glassEffect(.regular, in: .capsule)
+                        .glassEffectID("bottom-toast", in: bottomGlassNS)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .task(id: message) {
+                            try? await Task.sleep(for: .seconds(2.8))
+                            if store.statusMessage == message {
+                                withAnimation(.snappy) { store.statusMessage = nil }
+                            }
                         }
-                    }
-            }
+                }
 
-            Spacer()
+                Spacer()
 
-            // Right: Style Switcher (Sketchy <-> Architectural) + Mermaid + AI Skills Studio
-            GlassEffectContainer(spacing: 8) {
+                // Right: Style Switcher + Mermaid Glass Pill + Tinted Liquid Glass AI CTA Pill
                 HStack(spacing: 8) {
-                    Picker("渲染风格", selection: Binding(
-                        get: { store.document.renderStyle },
-                        set: { store.setRenderStyle($0) }
-                    )) {
-                        Text("手绘").tag(RenderStyle.sketchy)
-                        Text("架构").tag(RenderStyle.architectural)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 100)
-                    .help("切换 Excalidraw 手绘风 / Draw.io 精准架构风")
+                    HStack(spacing: 8) {
+                        Picker("渲染风格", selection: Binding(
+                            get: { store.document.renderStyle },
+                            set: { store.setRenderStyle($0) }
+                        )) {
+                            Text("手绘").tag(RenderStyle.sketchy)
+                            Text("架构").tag(RenderStyle.architectural)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 100)
+                        .help("切换 Excalidraw 手绘风 / Draw.io 精准架构风")
 
-                    Button {
-                        store.isMermaidSheetVisible = true
-                    } label: {
-                        Label("Mermaid", systemImage: "chevron.left.forwardslash.chevron.right")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
+                        Button {
+                            store.isMermaidSheetVisible = true
+                        } label: {
+                            Label("Mermaid", systemImage: "chevron.left.forwardslash.chevron.right")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Mermaid 双向工作室 (⇧⌘M)")
                     }
-                    .buttonStyle(.plain)
-                    .help("Mermaid 双向工作室 (⇧⌘M)")
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID("bottom-style", in: bottomGlassNS)
 
                     Button {
                         store.isAISheetVisible = true
@@ -316,21 +322,20 @@ struct BottomOverlayBarsView: View {
                                     .background(Color.white.opacity(0.24), in: Capsule())
                             }
                         }
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(Color.accentColor))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
+                    .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+                    .glassEffectID("bottom-ai", in: bottomGlassNS)
                     .help("打开 AI & Skills 架构工作室 (⇧⌘A)")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .glassEffect(.regular.interactive(), in: .capsule)
             }
+            .animation(.snappy(duration: 0.26), value: store.statusMessage)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 14)
     }
 }
