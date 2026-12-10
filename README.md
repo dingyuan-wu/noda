@@ -9,6 +9,12 @@
 *Excalidraw 的手绘温度 × Draw.io 的架构精度 × 本地优先 × AI 原生*
 
 <p>
+  <a href="https://woodui.com/noda/">
+    <img src="https://img.shields.io/badge/Website-woodui.com%2Fnoda-4263EB?style=flat-square" alt="Official Website" />
+  </a>
+  <a href="https://woodui.com/noda/docs/">
+    <img src="https://img.shields.io/badge/Docs-%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C-0EA5E9?style=flat-square" alt="User Guide" />
+  </a>
   <a href="https://github.com/woodti/noda/releases/latest">
     <img src="https://img.shields.io/github/v/release/woodti/noda?style=flat-square&color=4263EB&label=Release" alt="Latest Release" />
   </a>
@@ -24,11 +30,12 @@
 </p>
 
 <p>
+  <a href="https://woodui.com/noda/"><b>官方网站</b></a> ·
+  <a href="https://woodui.com/noda/docs/"><b>使用手册</b></a> ·
+  <a href="https://woodui.com/noda/download/"><b>直接下载</b></a> ·
   <a href="#双风格与主题工作室">视觉效果</a> ·
-  <a href="#丝滑创作思维导图表格与排版">创作体验</a> ·
-  <a href="#ai-原生画廊与毫秒级拼音搜索">AI & 搜索</a> ·
   <a href="#为什么选择诺达画板">横向对比</a> ·
-  <a href="#安装与使用">立即下载</a> ·
+  <a href="#安装与使用">安装方式</a> ·
   <a href="#常用快捷键">快捷键</a>
 </p>
 
@@ -50,7 +57,10 @@
 
 ---
 
-> **拒绝笨重的网页套壳。** 诺达画板（Noda）完全基于 **Swift + SwiftUI + AppKit** 原生构建，遵循 macOS 26 Liquid Glass 设计语言，零 Electron、秒开即用、120Hz 丝滑缩放。所有画板以开放文件保存在你自己的 Mac 硬盘中，永久免费开源。
+> **相当于 Excalidraw 的手绘白板 + Draw.io 的架构精度，再加上原生思维导图、Markdown 表格与 AI Skills。**
+> 诺达画板（Noda）完全基于 **Swift + SwiftUI + AppKit** 零第三方依赖原生构建，遵循 macOS 26 Liquid Glass 设计语言，安装包仅约 **3.5 MB**，零 Electron、秒开即用、120Hz 丝滑缩放。所有画板保存在你自己的 Mac 硬盘中，永久免费开源。
+>
+> 🌐 **官网**：[woodui.com/noda](https://woodui.com/noda/) ｜ 📖 **完整使用手册**：[woodui.com/noda/docs](https://woodui.com/noda/docs/) ｜ ⬇️ **下载页**：[woodui.com/noda/download](https://woodui.com/noda/download/)
 
 ---
 
@@ -112,7 +122,7 @@
 - **AI & Skills 架构工作室（`⇧⌘A`）**
   - **四大模式**：一句话生成 **架构图**、**思维导图**、**数据表格**，以及对现有画布进行局部增删改的 **精准改图**（所有改动可单步 `⌘Z` 撤销）。
   - **可叠加 `SKILL.md` 技能体系**：内置云原生架构师、AI Agent & RAG 蓝图、产品流程图、数据库 ER、Apple 原生架构、故障排查等 8 套专业技能，支持随时新建或导入 Markdown Skill 沉淀团队画图规范。
-  - **灵活模型接入**：支持 DeepSeek、Apple Intelligence 端侧模型及任意 OpenAI 兼容接口。
+  - **灵活模型接入**：支持 DeepSeek、Apple Intelligence 端侧模型、任意 OpenAI 兼容接口（自动补全 `/v1`）及免密钥本地 **Ollama**，设置内支持一键「测试连接」。
 - **视觉画廊与本地文件夹（`⇧⌘O`）**
   - 所见即所得实时缩略图画廊，直接映射 `~/Documents/Noda/` 下的真实嵌套文件夹，支持置顶、移动分类与副本复制；随时可用 Finder、Git 或 iCloud 自由管理备份。
 - **毫秒级全栈拼音搜索（`⌘F`）& 系统 Spotlight**
@@ -151,7 +161,7 @@ brew install --cask woodti/tap/noda
 
 ### 方式二：直接下载安装包
 
-前往 [Releases 页面](https://github.com/woodti/noda/releases/latest) 下载最新的 `Noda-x.y.z-arm64.dmg`（已通过 Apple Developer ID 签名与公证，无拦截弹窗），双击后将 **诺达画板.app** 拖入 **Applications** 即可使用。
+前往 [官网下载页](https://woodui.com/noda/download/) 或 [GitHub Releases](https://github.com/woodti/noda/releases/latest) 下载最新的 `Noda-x.y.z-arm64.dmg`（已通过 Apple Developer ID 签名与公证，无拦截弹窗），双击后将 **Noda.app**（中文系统自动显示为 **诺达画板**）拖入 **Applications** 即可使用；Spotlight 搜 `noda` 或 `诺达画板` 均可直接唤起，也支持从 Finder 双击直接打开 `.noda` / `.excalidraw` 文件。
 
 ### 方式三：从源码编译运行
 
@@ -170,13 +180,15 @@ open dist/Noda.app
 
 ### 配置 AI（可选）
 
-不配置任何密钥即可离线使用全部画布、思维导图、表格、画廊与搜索功能。如需启用云端 AI 架构生成：
+不配置任何密钥即可离线使用全部画布、思维导图、表格、画廊与搜索功能。如需启用 AI 生成与精准改图：
 
 1. 在 `~/.env` 中添加密钥（仅本机运行时读取，不上传任何无关数据）：
    ```bash
    DEEPSEEK_API="sk-your-key"
    ```
-2. 或按 `⌘,` 打开设置窗口，切换为 **Apple Intelligence 端侧模型** 或任意 **OpenAI 兼容接口**。
+2. 或按 `⌘,` 打开设置窗口，切换为 **Apple Intelligence 端侧模型**、任意 **OpenAI 兼容接口** 或免密钥本地 **Ollama**，点击「测试连接」即可验证。
+
+> 更多图文教程请查阅在线使用手册：[https://woodui.com/noda/docs/](https://woodui.com/noda/docs/)
 
 ---
 
