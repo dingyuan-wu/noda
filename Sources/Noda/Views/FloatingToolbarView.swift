@@ -186,7 +186,7 @@ struct BottomOverlayBarsView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.plain)
-                    .help("适配全部内容 (⇧1)")
+                    .help("适配全部内容 (⌘1)")
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)

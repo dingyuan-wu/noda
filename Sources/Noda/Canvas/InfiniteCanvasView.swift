@@ -1108,6 +1108,16 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
         default: break
         }
 
+        // Support Figma-style Shift+1 zoom-to-fit on canvas (without hijacking '!' in text fields!)
+        if event.modifierFlags.contains(.shift),
+           !event.modifierFlags.contains(.command),
+           !event.modifierFlags.contains(.control),
+           event.keyCode == 18 {
+            store.zoomToFit()
+            needsDisplay = true
+            return
+        }
+
         if !event.modifierFlags.contains(.command),
            !event.modifierFlags.contains(.control),
            let chars = event.charactersIgnoringModifiers?.uppercased() {
@@ -1196,6 +1206,8 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
             textCG = NSColor.labelColor.cgColor
         } else if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
             textCG = CanvasColor.ink.cgColor(darkCanvas: false)
+        } else if darkCanvas && !filledLightCard {
+            textCG = element.strokeColor.readableCGColor(darkCanvas: true)
         } else {
             textCG = element.strokeColor.cgColor(darkCanvas: darkCanvas)
         }

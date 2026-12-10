@@ -62,7 +62,7 @@ struct CommandPaletteView: View {
             CommandItem(title: "搜索画板与节点", subtitle: "全局搜索当前画布及所有本地 .noda 文件", icon: "magnifyingglass", shortcut: "⌘F") {
                 store.isSearchVisible = true
             },
-            CommandItem(title: "新建分页", subtitle: "在当前画板内新增一个 Tab 画布页", icon: "plus.rectangle.on.rectangle", shortcut: "") {
+            CommandItem(title: "新建分页", subtitle: "在当前画板内新增一个 Tab 画布页", icon: "plus.rectangle.on.rectangle", shortcut: "⌘T") {
                 store.addPage()
             },
             CommandItem(title: "打开组件库（架构 Stencils）", subtitle: "快速插入网关、微服务、数据库、Redis、LLM 等组件", icon: "square.grid.2x2", shortcut: "") {
@@ -73,11 +73,11 @@ struct CommandPaletteView: View {
                 store.isSidebarVisible = true
                 store.sidebarTab = .skills
             },
-            CommandItem(title: "缩放以适配全部内容", subtitle: "Zoom to Fit", icon: "viewfinder", shortcut: "⇧1") {
+            CommandItem(title: "缩放以适配全部内容", subtitle: "居中适配当前页所有元素", icon: "viewfinder", shortcut: "⌘1") {
                 store.zoomToFit()
             },
             CommandItem(title: "新建本地画板", subtitle: "在 ~/Documents/Noda 创建新画板", icon: "doc.badge.plus", shortcut: "⌘N") {
-                store.createNewBoard(title: "Board \(store.boards.count + 1)")
+                store.createNewBoard(title: "画板 \(store.boards.count + 1)")
             },
             CommandItem(title: "打开 / 导入 .excalidraw", subtitle: "兼容打开 .noda 和 .excalidraw 文件", icon: "folder", shortcut: "⌘O") {
                 FileIOHelper.openBoard(into: store)
@@ -93,6 +93,11 @@ struct CommandPaletteView: View {
             },
             CommandItem(title: "保存当前画板", subtitle: "写入本地 .noda 文件", icon: "square.and.arrow.down", shortcut: "⌘S") {
                 store.saveCurrentBoard()
+            },
+            CommandItem(title: "打开诺达画板使用手册", subtitle: "在浏览器查阅完整图文说明与快捷键速查", icon: "book", shortcut: "⌘?") {
+                if let url = URL(string: "https://woodui.com/noda/docs/") {
+                    NSWorkspace.shared.open(url)
+                }
             },
         ]
     }

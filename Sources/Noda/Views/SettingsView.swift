@@ -209,6 +209,13 @@ struct SettingsView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(isCheckingUpdate)
 
+                Button("使用手册") {
+                    if let url = URL(string: "https://woodui.com/noda/docs/") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .buttonStyle(.bordered)
+
                 Button("提交问题与反馈") {
                     if let url = URL(string: "https://github.com/woodti/noda/issues") {
                         NSWorkspace.shared.open(url)
@@ -216,7 +223,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.bordered)
 
-                Button("查看开源仓库") {
+                Button("开源仓库") {
                     if let url = URL(string: "https://github.com/woodti/noda") {
                         NSWorkspace.shared.open(url)
                     }

@@ -671,5 +671,9 @@ struct NodaCoreTests {
         doc.renderStyle = .sketchy
         let png = CanvasRenderer.renderPNGData(for: doc, scale: 1.0)
         #expect(png != nil && (png?.count ?? 0) > 1000)
+
+        let darkIndigo = CanvasColor.indigo.readableCGColor(darkCanvas: true)
+        let lightIndigo = CanvasColor.indigo.cgColor(darkCanvas: false)
+        #expect((darkIndigo.components?[0] ?? 0) > (lightIndigo.components?[0] ?? 0))
     }
 }

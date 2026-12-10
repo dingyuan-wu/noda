@@ -185,9 +185,11 @@ struct NodaApp: App {
                 .keyboardShortcut("v", modifiers: .command)
 
                 Button("拷贝副本") {
+                    guard !isEditingTextField else { return }
                     store.duplicateSelectedElements()
                 }
                 .keyboardShortcut("d", modifiers: .command)
+                .disabled(isEditingTextField || store.selectedIDs.isEmpty)
 
                 Button("全选") {
                     if isEditingTextField {
@@ -201,19 +203,25 @@ struct NodaApp: App {
                 Divider()
 
                 Button("组合元素") {
+                    guard !isEditingTextField else { return }
                     store.groupSelectedElements()
                 }
                 .keyboardShortcut("g", modifiers: .command)
+                .disabled(isEditingTextField || store.selectedIDs.count < 2)
 
                 Button("取消组合") {
+                    guard !isEditingTextField else { return }
                     store.ungroupSelectedElements()
                 }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(isEditingTextField || store.selectedIDs.isEmpty)
 
                 Button("锁定 / 解锁选中元素") {
+                    guard !isEditingTextField else { return }
                     store.toggleLockSelectedElements()
                 }
                 .keyboardShortcut("l", modifiers: .command)
+                .disabled(isEditingTextField || store.selectedIDs.isEmpty)
 
                 Divider()
 
@@ -280,6 +288,7 @@ struct NodaApp: App {
                         Button(bg.chineseName) {
                             store.document.background = bg
                             store.bumpRevision()
+                            store.saveCurrentBoard(silent: true)
                         }
                     }
                 }
@@ -296,7 +305,7 @@ struct NodaApp: App {
                 Button("重置缩放 (100%)") { store.resetZoom() }
                     .keyboardShortcut("0", modifiers: .command)
                 Button("适配全部内容") { store.zoomToFit() }
-                    .keyboardShortcut("1", modifiers: .shift)
+                    .keyboardShortcut("1", modifiers: .command)
             }
 
             CommandMenu("AI & Skills") {
@@ -324,6 +333,29 @@ struct NodaApp: App {
 
                 Button("复制画布 AI 语义图谱 JSON") {
                     store.copySemanticJSONSnapshot()
+                }
+            }
+
+            CommandGroup(replacing: .help) {
+                Button("诺达画板使用手册") {
+                    if let url = URL(string: "https://woodui.com/noda/docs/") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .keyboardShortcut("?", modifiers: .command)
+
+                Button("访问官方网站") {
+                    if let url = URL(string: "https://woodui.com/noda/") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+
+                Divider()
+
+                Button("提交问题与反馈") {
+                    if let url = URL(string: "https://github.com/woodti/noda/issues") {
+                        NSWorkspace.shared.open(url)
+                    }
                 }
             }
         }

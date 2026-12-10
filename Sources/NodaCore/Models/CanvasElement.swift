@@ -266,6 +266,21 @@ public struct CanvasColor: Codable, Hashable, Sendable {
     public func cgColor(darkMode: Bool) -> CGColor {
         cgColor(darkCanvas: darkMode)
     }
+
+    /// Gently lifts saturated low-luminance hues when rendered on dark canvases (Midnight / Blueprint)
+    /// so canvas rendering and inline text editing stay visually identical and legible.
+    public func readableCGColor(darkCanvas: Bool) -> CGColor {
+        let base = cgColor(darkCanvas: darkCanvas)
+        guard darkCanvas, hex != CanvasColor.ink.hex else { return base }
+        let c = rgba
+        let luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        guard luminance < 0.45 else { return base }
+        let lift = min(0.55, (0.48 - luminance) * 1.15)
+        let r = min(1.0, c.r + (1.0 - c.r) * lift)
+        let g = min(1.0, c.g + (1.0 - c.g) * lift)
+        let b = min(1.0, c.b + (1.0 - c.b) * lift)
+        return CGColor(srgbRed: r, green: g, blue: b, alpha: c.a)
+    }
 }
 
 public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
