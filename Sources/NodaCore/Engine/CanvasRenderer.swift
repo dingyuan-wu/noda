@@ -211,7 +211,10 @@ public enum CanvasRenderer {
             bitsPerPixel: 0
         ) else { return nil }
 
-        guard let nsCtx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        guard let bitmapCtx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        // Match the flipped on-screen canvas (InfiniteCanvasView.isFlipped == true);
+        // otherwise AppKit text drawing renders upside down under the y-flip below.
+        let nsCtx = NSGraphicsContext(cgContext: bitmapCtx.cgContext, flipped: true)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = nsCtx
         let ctx = nsCtx.cgContext
