@@ -289,14 +289,18 @@ public enum CanvasRenderer {
 
         if element.kind == .text {
             if !isInlineEditingText {
+                let effectiveTextColor = element.textColor.map {
+                    darkCanvas ? $0.readableCGColor(darkCanvas: true) : $0.cgColor(darkCanvas: false)
+                } ?? strokeCG
                 drawText(
                     element.text,
                     in: element.frame.cgRect,
                     fontSize: element.fontSize,
                     fontFamily: element.fontFamily,
-                    color: strokeCG,
+                    color: effectiveTextColor,
                     style: document.renderStyle,
                     alignment: nsAlignment(element.textAlignment),
+                    verticalAlignment: element.textVerticalAlignment,
                     bold: element.isBold
                 )
             }
@@ -430,13 +434,14 @@ public enum CanvasRenderer {
             }
 
             let filledLightCard = !element.fillColor.isClear && !element.fillColor.isDarkColor && (element.fillStyle == .solid || document.renderStyle == .architectural || element.kind == .stickyNote)
+            let baseTextColor = element.textColor ?? element.strokeColor
             let textColor: CGColor
-            if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
+            if darkCanvas && filledLightCard && baseTextColor.hex == CanvasColor.ink.hex {
                 textColor = CanvasColor.ink.cgColor(darkCanvas: false)
             } else if darkCanvas && !filledLightCard {
-                textColor = element.strokeColor.readableCGColor(darkCanvas: true)
+                textColor = baseTextColor.readableCGColor(darkCanvas: true)
             } else {
-                textColor = strokeCG
+                textColor = baseTextColor.cgColor(darkCanvas: darkCanvas)
             }
 
             drawText(
@@ -447,6 +452,7 @@ public enum CanvasRenderer {
                 color: textColor,
                 style: document.renderStyle,
                 alignment: nsAlignment(element.textAlignment),
+                verticalAlignment: element.textVerticalAlignment,
                 bold: element.isBold
             )
         }
@@ -874,6 +880,7 @@ public enum CanvasRenderer {
         color: CGColor,
         style: RenderStyle,
         alignment: NSTextAlignment,
+        verticalAlignment: TextVerticalAlignment = .middle,
         bold: Bool = false
     ) {
         let paragraph = NSMutableParagraphStyle()
@@ -909,7 +916,15 @@ public enum CanvasRenderer {
             with: CGSize(width: max(rect.width, 20), height: 2000),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         )
-        let yOffset = max((rect.height - measured.height) / 2, 0)
+        let yOffset: CGFloat
+        switch verticalAlignment {
+        case .top:
+            yOffset = 0
+        case .middle:
+            yOffset = max((rect.height - measured.height) / 2, 0)
+        case .bottom:
+            yOffset = max(rect.height - measured.height, 0)
+        }
         let drawRect = CGRect(x: rect.minX, y: rect.minY + yOffset, width: rect.width, height: max(rect.height - yOffset, measured.height))
         attrStr.draw(in: drawRect)
     }

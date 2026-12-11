@@ -409,7 +409,7 @@ struct FloatingSelectionBarView: View {
 
             Divider()
 
-            Text("对齐方式")
+            Text("水平对齐")
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(.secondary)
 
@@ -423,6 +423,23 @@ struct FloatingSelectionBarView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+
+            if active.kind.isClosedShape && active.kind != .frame && active.kind != .table && active.kind != .image {
+                Text("垂直对齐")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                Picker("", selection: Binding(
+                    get: { active.textVerticalAlignment },
+                    set: { val in store.updateSelectedElements { $0.textVerticalAlignment = val } }
+                )) {
+                    Image(systemName: "align.vertical.top").tag(TextVerticalAlignment.top)
+                    Image(systemName: "align.vertical.center").tag(TextVerticalAlignment.middle)
+                    Image(systemName: "align.vertical.bottom").tag(TextVerticalAlignment.bottom)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
         }
         .padding(12)
         .frame(width: 196)

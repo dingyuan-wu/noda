@@ -97,22 +97,89 @@ public struct ViewportState: Codable, Hashable, Sendable {
     }
 }
 
+/// Forward-compatible element container: decodes known `CanvasElement` entries while preserving
+/// unknown future element kinds verbatim as `JSONValue` so older app versions never fail to open newer files.
+private enum LossyCanvasElement: Codable, Sendable {
+    case known(CanvasElement)
+    case unknown(JSONValue)
+
+    init(from decoder: Decoder) throws {
+        if let known = try? CanvasElement(from: decoder) {
+            self = .known(known)
+        } else {
+            let raw = try JSONValue(from: decoder)
+            self = .unknown(raw)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .known(let el): try el.encode(to: encoder)
+        case .unknown(let raw): try raw.encode(to: encoder)
+        }
+    }
+}
+
 public struct BoardPage: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
     public var elements: [CanvasElement]
     public var viewport: ViewportState
+    /// Page-level extensible metadata (e.g., presentation order, page notes, AI context).
+    public var metadata: [String: JSONValue]
+    /// Preserved raw JSON objects for elements whose `kind` comes from a newer app version.
+    public var unknownElements: [JSONValue]
 
     public init(
         id: UUID = UUID(),
         name: String = "画布 1",
         elements: [CanvasElement] = [],
-        viewport: ViewportState = .default
+        viewport: ViewportState = .default,
+        metadata: [String: JSONValue] = [:],
+        unknownElements: [JSONValue] = []
     ) {
         self.id = id
         self.name = name
         self.elements = elements
         self.viewport = viewport
+        self.metadata = metadata
+        self.unknownElements = unknownElements
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, elements, viewport, metadata
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "画布 1"
+        viewport = try c.decodeIfPresent(ViewportState.self, forKey: .viewport) ?? .default
+        metadata = try c.decodeIfPresent([String: JSONValue].self, forKey: .metadata) ?? [:]
+
+        let decoded = try c.decodeIfPresent([LossyCanvasElement].self, forKey: .elements) ?? []
+        var known: [CanvasElement] = []
+        var unknown: [JSONValue] = []
+        for item in decoded {
+            switch item {
+            case .known(let el): known.append(el)
+            case .unknown(let raw): unknown.append(raw)
+            }
+        }
+        elements = known
+        unknownElements = unknown
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        let combined: [LossyCanvasElement] = elements.map { .known($0) } + unknownElements.map { .unknown($0) }
+        try c.encode(combined, forKey: .elements)
+        try c.encode(viewport, forKey: .viewport)
+        if !metadata.isEmpty {
+            try c.encode(metadata, forKey: .metadata)
+        }
     }
 }
 
@@ -198,9 +265,9 @@ public struct BoardDocument: Codable, Hashable, Sendable, Identifiable {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Untitled Board"
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
-        renderStyle = try c.decodeIfPresent(RenderStyle.self, forKey: .renderStyle) ?? .sketchy
-        background = try c.decodeIfPresent(CanvasBackground.self, forKey: .background) ?? .dots
-        themePreset = try c.decodeIfPresent(CanvasThemePreset.self, forKey: .themePreset) ?? .paper
+        renderStyle = (try? c.decodeIfPresent(RenderStyle.self, forKey: .renderStyle)) ?? .sketchy
+        background = (try? c.decodeIfPresent(CanvasBackground.self, forKey: .background)) ?? .dots
+        themePreset = (try? c.decodeIfPresent(CanvasThemePreset.self, forKey: .themePreset)) ?? .paper
         customBackgroundColor = try c.decodeIfPresent(CanvasColor.self, forKey: .customBackgroundColor) ?? CanvasColor(hex: "#FAF7F2")
         gridOpacity = try c.decodeIfPresent(Double.self, forKey: .gridOpacity) ?? 0.20
         gridSize = try c.decodeIfPresent(Double.self, forKey: .gridSize) ?? 24
@@ -213,9 +280,17 @@ public struct BoardDocument: Codable, Hashable, Sendable, Identifiable {
             let requested = try c.decodeIfPresent(UUID.self, forKey: .activePageID)
             activePageID = decodedPages.contains(where: { $0.id == requested }) ? requested! : decodedPages[0].id
         } else {
-            let legacyElements = try c.decodeIfPresent([CanvasElement].self, forKey: .elements) ?? []
+            let legacyDecoded = try c.decodeIfPresent([LossyCanvasElement].self, forKey: .elements) ?? []
+            var legacyElements: [CanvasElement] = []
+            var legacyUnknown: [JSONValue] = []
+            for item in legacyDecoded {
+                switch item {
+                case .known(let el): legacyElements.append(el)
+                case .unknown(let raw): legacyUnknown.append(raw)
+                }
+            }
             let legacyViewport = try c.decodeIfPresent(ViewportState.self, forKey: .viewport) ?? .default
-            let page = BoardPage(name: "主画布", elements: legacyElements, viewport: legacyViewport)
+            let page = BoardPage(name: "主画布", elements: legacyElements, viewport: legacyViewport, unknownElements: legacyUnknown)
             pages = [page]
             activePageID = page.id
         }

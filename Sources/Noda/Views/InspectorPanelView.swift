@@ -540,6 +540,32 @@ struct InspectorPanelView: View {
                     .frame(width: 78)
                 }
 
+                if active.kind.isClosedShape && active.kind != .frame && active.kind != .table && active.kind != .image {
+                    HStack {
+                        Text("垂直对齐")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: { active.textVerticalAlignment },
+                            set: { val in store.updateSelectedElements { $0.textVerticalAlignment = val } }
+                        )) {
+                            Image(systemName: "align.vertical.top")
+                                .help("顶部对齐")
+                                .tag(TextVerticalAlignment.top)
+                            Image(systemName: "align.vertical.center")
+                                .help("垂直居中")
+                                .tag(TextVerticalAlignment.middle)
+                            Image(systemName: "align.vertical.bottom")
+                                .help("底部对齐")
+                                .tag(TextVerticalAlignment.bottom)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 108)
+                    }
+                }
+
                 HStack {
                     Text("字号")
                         .font(.caption)

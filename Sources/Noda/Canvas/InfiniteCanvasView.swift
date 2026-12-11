@@ -1201,17 +1201,35 @@ final class NodaCanvasNSView: NSView, NSTextViewDelegate {
 
         let filledLightCard = !element.fillColor.isClear && !element.fillColor.isDarkColor
             && (element.fillStyle == .solid || store.document.renderStyle == .architectural || element.kind == .stickyNote)
+        let baseTextColor = element.textColor ?? element.strokeColor
         let textCG: CGColor
         if editingTableCell != nil {
             textCG = NSColor.labelColor.cgColor
-        } else if darkCanvas && filledLightCard && element.strokeColor.hex == CanvasColor.ink.hex {
+        } else if darkCanvas && filledLightCard && baseTextColor.hex == CanvasColor.ink.hex {
             textCG = CanvasColor.ink.cgColor(darkCanvas: false)
         } else if darkCanvas && !filledLightCard {
-            textCG = element.strokeColor.readableCGColor(darkCanvas: true)
+            textCG = baseTextColor.readableCGColor(darkCanvas: true)
         } else {
-            textCG = element.strokeColor.cgColor(darkCanvas: darkCanvas)
+            textCG = baseTextColor.cgColor(darkCanvas: darkCanvas)
         }
         textView.textColor = NSColor(cgColor: textCG) ?? .labelColor
+
+        let screenRect = editorScreenRect(for: element, tableCell: editingTableCell)
+        if editingTableCell != nil || element.kind.isConnector {
+            textView.textContainerInset = NSSize(width: 6, height: max(4, (screenRect.height - scaledFontSize * 1.4) / 2))
+        } else {
+            let lineCount = max(1, textView.string.split(separator: "\n", omittingEmptySubsequences: false).count)
+            let approxTextHeight = CGFloat(lineCount) * (scaledFontSize * 1.35)
+            let basePad: CGFloat = element.kind == .database ? max(12, 18 * store.document.viewport.zoom) : 8
+            switch element.textVerticalAlignment {
+            case .top:
+                textView.textContainerInset = NSSize(width: 6, height: basePad)
+            case .middle:
+                textView.textContainerInset = NSSize(width: 6, height: max(basePad, (screenRect.height - approxTextHeight) / 2))
+            case .bottom:
+                textView.textContainerInset = NSSize(width: 6, height: max(basePad, screenRect.height - approxTextHeight - basePad))
+            }
+        }
         updateInlineEditorFrame()
     }
 

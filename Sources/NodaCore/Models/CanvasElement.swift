@@ -160,6 +160,22 @@ public enum TextHorizontalAlignment: String, Codable, CaseIterable, Sendable, Id
     public var id: String { rawValue }
 }
 
+public enum TextVerticalAlignment: String, Codable, CaseIterable, Sendable, Identifiable {
+    case top
+    case middle
+    case bottom
+
+    public var id: String { rawValue }
+
+    public var chineseName: String {
+        switch self {
+        case .top: return "顶部对齐"
+        case .middle: return "垂直居中"
+        case .bottom: return "底部对齐"
+        }
+    }
+}
+
 public struct ElementBinding: Codable, Hashable, Sendable {
     public var elementID: UUID
     public var anchor: AnchorSide
@@ -294,6 +310,9 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
     public var isBold: Bool
     public var fontFamily: TextFontFamily
     public var textAlignment: TextHorizontalAlignment
+    public var textVerticalAlignment: TextVerticalAlignment
+    /// Optional explicit text color; when `nil`, text inherits `strokeColor` for backward compatibility.
+    public var textColor: CanvasColor?
     public var strokeColor: CanvasColor
     public var fillColor: CanvasColor
     public var fillStyle: FillStyle
@@ -307,7 +326,23 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
     public var seed: UInt64
     public var zIndex: Int
     public var isLocked: Bool
-    public var groupID: UUID?
+    /// Ordered nested group hierarchy (innermost first, outermost last).
+    public var groupIDs: [UUID]
+    /// Optional container/frame parent element ID for nested layouts.
+    public var parentID: UUID?
+    /// Convenience accessor for the outermost group ID (backward-compatible with legacy single `groupID`).
+    public var groupID: UUID? {
+        get { groupIDs.last }
+        set {
+            if let value = newValue {
+                if groupIDs.last != value {
+                    groupIDs = [value]
+                }
+            } else {
+                groupIDs.removeAll()
+            }
+        }
+    }
     public var startBinding: ElementBinding?
     public var endBinding: ElementBinding?
     public var routing: ConnectorRouting
@@ -346,6 +381,8 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         isBold: Bool = false,
         fontFamily: TextFontFamily = .auto,
         textAlignment: TextHorizontalAlignment = .center,
+        textVerticalAlignment: TextVerticalAlignment = .middle,
+        textColor: CanvasColor? = nil,
         strokeColor: CanvasColor = .ink,
         fillColor: CanvasColor = .clear,
         fillStyle: FillStyle = .hachure,
@@ -359,6 +396,8 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         zIndex: Int = 0,
         isLocked: Bool = false,
         groupID: UUID? = nil,
+        groupIDs: [UUID]? = nil,
+        parentID: UUID? = nil,
         startBinding: ElementBinding? = nil,
         endBinding: ElementBinding? = nil,
         routing: ConnectorRouting = .curved,
@@ -387,6 +426,8 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         self.isBold = isBold
         self.fontFamily = fontFamily
         self.textAlignment = (kind == .text || kind == .frame) ? .left : textAlignment
+        self.textVerticalAlignment = textVerticalAlignment
+        self.textColor = textColor
         self.strokeColor = strokeColor
         self.fillColor = fillColor
         self.fillStyle = fillStyle
@@ -399,7 +440,8 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         self.seed = seed ?? UInt64(bitPattern: Int64(id.uuidString.hashValue))
         self.zIndex = zIndex
         self.isLocked = isLocked
-        self.groupID = groupID
+        self.groupIDs = groupIDs ?? (groupID.map { [$0] } ?? [])
+        self.parentID = parentID
         self.startBinding = startBinding
         self.endBinding = endBinding
         self.routing = routing
@@ -420,7 +462,18 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         self.mindMapLayout = mindMapLayout
     }
 
-    // Backward-compatible decoding for older `.noda` files
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, frame, points, text, fontSize, isBold, fontFamily
+        case textAlignment, textVerticalAlignment, textColor
+        case strokeColor, fillColor, fillStyle, strokeWidth, strokeStyle
+        case roughness, opacity, rotation, cornerRadius, seed, zIndex, isLocked
+        case groupID, groupIDs, parentID
+        case startBinding, endBinding, routing, startArrowHead, endArrowHead
+        case tags, imageData, assetID, iconName, semanticRole, notes, linkURL
+        case metadata, tableData, mindMapParentID, mindMapLevel, isMindMapCollapsed, mindMapLayout
+    }
+
+    // Backward- & forward-compatible decoding for older and newer `.noda` files
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -430,14 +483,16 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 16
         isBold = try c.decodeIfPresent(Bool.self, forKey: .isBold) ?? false
-        fontFamily = try c.decodeIfPresent(TextFontFamily.self, forKey: .fontFamily) ?? .auto
-        textAlignment = try c.decodeIfPresent(TextHorizontalAlignment.self, forKey: .textAlignment)
+        fontFamily = (try? c.decodeIfPresent(TextFontFamily.self, forKey: .fontFamily)) ?? .auto
+        textAlignment = (try? c.decodeIfPresent(TextHorizontalAlignment.self, forKey: .textAlignment))
             ?? ((kind == .text || kind == .frame) ? .left : .center)
+        textVerticalAlignment = (try? c.decodeIfPresent(TextVerticalAlignment.self, forKey: .textVerticalAlignment)) ?? .middle
+        textColor = try c.decodeIfPresent(CanvasColor.self, forKey: .textColor)
         strokeColor = try c.decodeIfPresent(CanvasColor.self, forKey: .strokeColor) ?? .ink
         fillColor = try c.decodeIfPresent(CanvasColor.self, forKey: .fillColor) ?? .clear
-        fillStyle = try c.decodeIfPresent(FillStyle.self, forKey: .fillStyle) ?? .hachure
+        fillStyle = (try? c.decodeIfPresent(FillStyle.self, forKey: .fillStyle)) ?? .hachure
         strokeWidth = try c.decodeIfPresent(Double.self, forKey: .strokeWidth) ?? 2.0
-        strokeStyle = try c.decodeIfPresent(StrokeStyleKind.self, forKey: .strokeStyle) ?? .solid
+        strokeStyle = (try? c.decodeIfPresent(StrokeStyleKind.self, forKey: .strokeStyle)) ?? .solid
         roughness = try c.decodeIfPresent(Double.self, forKey: .roughness) ?? 1.0
         opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1.0
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0.0
@@ -445,17 +500,24 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         seed = try c.decodeIfPresent(UInt64.self, forKey: .seed) ?? 1
         zIndex = try c.decodeIfPresent(Int.self, forKey: .zIndex) ?? 0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
-        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        if let decodedGroupIDs = try c.decodeIfPresent([UUID].self, forKey: .groupIDs) {
+            groupIDs = decodedGroupIDs
+        } else if let legacyGroupID = try c.decodeIfPresent(UUID.self, forKey: .groupID) {
+            groupIDs = [legacyGroupID]
+        } else {
+            groupIDs = []
+        }
+        parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
         startBinding = try c.decodeIfPresent(ElementBinding.self, forKey: .startBinding)
         endBinding = try c.decodeIfPresent(ElementBinding.self, forKey: .endBinding)
-        routing = try c.decodeIfPresent(ConnectorRouting.self, forKey: .routing) ?? .curved
-        startArrowHead = try c.decodeIfPresent(ArrowHeadStyle.self, forKey: .startArrowHead) ?? .none
-        endArrowHead = try c.decodeIfPresent(ArrowHeadStyle.self, forKey: .endArrowHead) ?? (kind == .arrow ? .openArrow : .none)
+        routing = (try? c.decodeIfPresent(ConnectorRouting.self, forKey: .routing)) ?? .curved
+        startArrowHead = (try? c.decodeIfPresent(ArrowHeadStyle.self, forKey: .startArrowHead)) ?? .none
+        endArrowHead = (try? c.decodeIfPresent(ArrowHeadStyle.self, forKey: .endArrowHead)) ?? (kind == .arrow ? .openArrow : .none)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         imageData = try c.decodeIfPresent(Data.self, forKey: .imageData)
         assetID = try c.decodeIfPresent(UUID.self, forKey: .assetID)
         iconName = try c.decodeIfPresent(String.self, forKey: .iconName)
-        semanticRole = try c.decodeIfPresent(SemanticRole.self, forKey: .semanticRole)
+        semanticRole = (try? c.decodeIfPresent(SemanticRole.self, forKey: .semanticRole)) ?? nil
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         linkURL = try c.decodeIfPresent(String.self, forKey: .linkURL)
         metadata = try c.decodeIfPresent([String: JSONValue].self, forKey: .metadata) ?? [:]
@@ -463,7 +525,57 @@ public struct CanvasElement: Codable, Hashable, Sendable, Identifiable {
         mindMapParentID = try c.decodeIfPresent(UUID.self, forKey: .mindMapParentID)
         mindMapLevel = try c.decodeIfPresent(Int.self, forKey: .mindMapLevel) ?? 0
         isMindMapCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isMindMapCollapsed) ?? false
-        mindMapLayout = try c.decodeIfPresent(MindMapLayoutStyle.self, forKey: .mindMapLayout)
+        mindMapLayout = (try? c.decodeIfPresent(MindMapLayoutStyle.self, forKey: .mindMapLayout)) ?? nil
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(frame, forKey: .frame)
+        try c.encode(points, forKey: .points)
+        try c.encode(text, forKey: .text)
+        try c.encode(fontSize, forKey: .fontSize)
+        try c.encode(isBold, forKey: .isBold)
+        try c.encode(fontFamily, forKey: .fontFamily)
+        try c.encode(textAlignment, forKey: .textAlignment)
+        try c.encode(textVerticalAlignment, forKey: .textVerticalAlignment)
+        try c.encodeIfPresent(textColor, forKey: .textColor)
+        try c.encode(strokeColor, forKey: .strokeColor)
+        try c.encode(fillColor, forKey: .fillColor)
+        try c.encode(fillStyle, forKey: .fillStyle)
+        try c.encode(strokeWidth, forKey: .strokeWidth)
+        try c.encode(strokeStyle, forKey: .strokeStyle)
+        try c.encode(roughness, forKey: .roughness)
+        try c.encode(opacity, forKey: .opacity)
+        try c.encode(rotation, forKey: .rotation)
+        try c.encode(cornerRadius, forKey: .cornerRadius)
+        try c.encode(seed, forKey: .seed)
+        try c.encode(zIndex, forKey: .zIndex)
+        try c.encode(isLocked, forKey: .isLocked)
+        if !groupIDs.isEmpty {
+            try c.encode(groupIDs, forKey: .groupIDs)
+            try c.encodeIfPresent(groupIDs.last, forKey: .groupID)
+        }
+        try c.encodeIfPresent(parentID, forKey: .parentID)
+        try c.encodeIfPresent(startBinding, forKey: .startBinding)
+        try c.encodeIfPresent(endBinding, forKey: .endBinding)
+        try c.encode(routing, forKey: .routing)
+        try c.encode(startArrowHead, forKey: .startArrowHead)
+        try c.encode(endArrowHead, forKey: .endArrowHead)
+        try c.encode(tags, forKey: .tags)
+        try c.encodeIfPresent(imageData, forKey: .imageData)
+        try c.encodeIfPresent(assetID, forKey: .assetID)
+        try c.encodeIfPresent(iconName, forKey: .iconName)
+        try c.encodeIfPresent(semanticRole, forKey: .semanticRole)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeIfPresent(linkURL, forKey: .linkURL)
+        try c.encode(metadata, forKey: .metadata)
+        try c.encodeIfPresent(tableData, forKey: .tableData)
+        try c.encodeIfPresent(mindMapParentID, forKey: .mindMapParentID)
+        try c.encode(mindMapLevel, forKey: .mindMapLevel)
+        try c.encode(isMindMapCollapsed, forKey: .isMindMapCollapsed)
+        try c.encodeIfPresent(mindMapLayout, forKey: .mindMapLayout)
     }
 
     public var boundingBox: Rect2D {

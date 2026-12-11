@@ -177,28 +177,58 @@ public enum SVGExporter {
             }
 
             if !element.text.isEmpty {
-                let textCenter: Point2D
-                if element.kind.isConnector {
-                    let pts = resolvedConnectorPoints(for: element, in: document)
-                    if let first = pts.first, let last = pts.last {
-                        textCenter = Point2D(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 - 8)
-                    } else {
-                        textCenter = box.center
-                    }
-                } else {
-                    textCenter = box.center
-                }
-
                 let textLines = element.text.split(separator: "\n", omittingEmptySubsequences: false)
                 let lineHeight = element.fontSize * 1.3
-                let startY = textCenter.y - (Double(textLines.count - 1) * lineHeight) / 2
+                let blockHeight = Double(max(textLines.count, 1)) * lineHeight
+                let textHex = (element.textColor ?? element.strokeColor).hex
+
+                let textX: Double
+                let anchorAttr: String
+                let startY: Double
+
+                if element.kind.isConnector {
+                    let pts = resolvedConnectorPoints(for: element, in: document)
+                    let mid: Point2D
+                    if let first = pts.first, let last = pts.last {
+                        mid = Point2D(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 - 8)
+                    } else {
+                        mid = box.center
+                    }
+                    textX = mid.x
+                    anchorAttr = "middle"
+                    startY = mid.y - (Double(textLines.count - 1) * lineHeight) / 2
+                } else {
+                    let padX = 12.0
+                    let padY = element.kind == .database ? 22.0 : 12.0
+                    switch element.textAlignment {
+                    case .left:
+                        textX = box.minX + padX
+                        anchorAttr = "start"
+                    case .center:
+                        textX = box.midX
+                        anchorAttr = "middle"
+                    case .right:
+                        textX = box.maxX - padX
+                        anchorAttr = "end"
+                    }
+
+                    switch element.textVerticalAlignment {
+                    case .top:
+                        startY = box.minY + padY + lineHeight * 0.5
+                    case .middle:
+                        startY = box.midY - (Double(textLines.count - 1) * lineHeight) / 2
+                    case .bottom:
+                        startY = max(box.minY + padY + lineHeight * 0.5, box.maxY - padY - blockHeight + lineHeight * 0.5)
+                    }
+                }
+
                 for (index, line) in textLines.enumerated() {
                     let escaped = escapeXML(String(line))
                     let y = startY + Double(index) * lineHeight
                     lines.append(
                         String(
-                            format: #"  <text x="%.1f" y="%.1f" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="%.1f" fill="%@">%@</text>"#,
-                            textCenter.x, y, element.fontSize, stroke, escaped
+                            format: #"  <text x="%.1f" y="%.1f" text-anchor="%@" dominant-baseline="central" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="%.1f" fill="%@">%@</text>"#,
+                            textX, y, anchorAttr, element.fontSize, textHex, escaped
                         )
                     )
                 }

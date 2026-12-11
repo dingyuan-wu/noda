@@ -914,7 +914,7 @@ public final class BoardStore {
         var groupMap: [UUID: UUID] = [:]
         for item in targets {
             idMap[item.id] = UUID()
-            if let g = item.groupID, groupMap[g] == nil {
+            for g in item.groupIDs where groupMap[g] == nil {
                 groupMap[g] = UUID()
             }
         }
@@ -926,7 +926,10 @@ public final class BoardStore {
             item.seed = UInt64.random(in: 1...UInt64.max)
             item.zIndex = z
             item.isLocked = false
-            if let g = item.groupID { item.groupID = groupMap[g] }
+            item.groupIDs = item.groupIDs.compactMap { groupMap[$0] }
+            if let pid = item.parentID {
+                item.parentID = idMap[pid]
+            }
             z += 1
             item.translate(dx: offset, dy: offset)
             if let sb = item.startBinding, let mapped = idMap[sb.elementID] {
@@ -950,13 +953,17 @@ public final class BoardStore {
     public func groupSelectedElements() {
         guard selectedIDs.count >= 2 else { return }
         let gid = UUID()
-        updateSelectedElements(recordUndo: true) { $0.groupID = gid }
+        updateSelectedElements(recordUndo: true) { $0.groupIDs.append(gid) }
         statusMessage = "已组合 \(selectedIDs.count) 个元素"
     }
 
     public func ungroupSelectedElements() {
         guard !selectedIDs.isEmpty else { return }
-        updateSelectedElements(recordUndo: true) { $0.groupID = nil }
+        updateSelectedElements(recordUndo: true) {
+            if !$0.groupIDs.isEmpty {
+                $0.groupIDs.removeLast()
+            }
+        }
         statusMessage = "已取消组合"
     }
 

@@ -97,6 +97,9 @@ public struct CanvasOperation: Codable, Hashable, Sendable {
     public var theme: String?
     public var background: String?
     public var renderStyle: String?
+    /// Typography overrides
+    public var verticalAlign: String?
+    public var textColor: String?
 
     public init(
         op: String,
@@ -132,7 +135,9 @@ public struct CanvasOperation: Codable, Hashable, Sendable {
         value: String? = nil,
         theme: String? = nil,
         background: String? = nil,
-        renderStyle: String? = nil
+        renderStyle: String? = nil,
+        verticalAlign: String? = nil,
+        textColor: String? = nil
     ) {
         self.op = op
         self.ref = ref
@@ -168,6 +173,8 @@ public struct CanvasOperation: Codable, Hashable, Sendable {
         self.theme = theme
         self.background = background
         self.renderStyle = renderStyle
+        self.verticalAlign = verticalAlign
+        self.textColor = textColor
     }
 }
 
@@ -343,10 +350,14 @@ public enum CanvasAIProtocol {
 
                 let stroke = resolveColor(op.stroke) ?? .indigo
                 let fill = resolveColor(op.fill) ?? .fillBlue
+                let vAlign = op.verticalAlign.flatMap { TextVerticalAlignment(rawValue: $0.lowercased()) } ?? .middle
+                let txtColor = resolveColor(op.textColor)
                 let el = CanvasElement(
                     kind: kind,
                     frame: Rect2D(x: origin.x, y: origin.y, width: w, height: h),
                     text: op.text ?? "New Node",
+                    textVerticalAlignment: vAlign,
+                    textColor: txtColor,
                     strokeColor: stroke,
                     fillColor: fill,
                     fillStyle: document.renderStyle == .architectural ? .solid : .hachure,
@@ -374,6 +385,10 @@ public enum CanvasAIProtocol {
                 if let txt = op.text { document.elements[idx].text = txt }
                 if let s = resolveColor(op.stroke) { document.elements[idx].strokeColor = s }
                 if let f = resolveColor(op.fill) { document.elements[idx].fillColor = f }
+                if let tc = resolveColor(op.textColor) { document.elements[idx].textColor = tc }
+                if let va = op.verticalAlign.flatMap({ TextVerticalAlignment(rawValue: $0.lowercased()) }) {
+                    document.elements[idx].textVerticalAlignment = va
+                }
                 if let r = op.role.flatMap({ SemanticRole(rawValue: $0) }) {
                     document.elements[idx].semanticRole = r
                     if document.elements[idx].iconName == nil {

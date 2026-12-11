@@ -676,4 +676,157 @@ struct NodaCoreTests {
         let lightIndigo = CanvasColor.indigo.cgColor(darkCanvas: false)
         #expect((darkIndigo.components?[0] ?? 0) > (lightIndigo.components?[0] ?? 0))
     }
+
+    @Test("Vertical text alignment renders cleanly across CanvasRenderer, SVGExporter, and ExcalidrawCodec")
+    func verticalTextAlignmentAndExcalidrawRoundTrip() throws {
+        let topBox = CanvasElement(
+            kind: .rectangle,
+            frame: Rect2D(x: 40, y: 40, width: 220, height: 180),
+            text: "Top Header",
+            textVerticalAlignment: .top,
+            textColor: .ink,
+            strokeColor: .indigo,
+            fillColor: .fillBlue
+        )
+        let midBox = CanvasElement(
+            kind: .rectangle,
+            frame: Rect2D(x: 300, y: 40, width: 220, height: 180),
+            text: "Mid Label",
+            textVerticalAlignment: .middle,
+            strokeColor: .teal,
+            fillColor: .fillTeal
+        )
+        let botBox = CanvasElement(
+            kind: .rectangle,
+            frame: Rect2D(x: 560, y: 40, width: 220, height: 180),
+            text: "Bottom Footer",
+            textVerticalAlignment: .bottom,
+            strokeColor: .purple,
+            fillColor: .fillPurple
+        )
+
+        let doc = BoardDocument(title: "VerticalAlign", elements: [topBox, midBox, botBox])
+        let png = CanvasRenderer.renderPNGData(for: doc, scale: 1.0)
+        #expect(png != nil && (png?.count ?? 0) > 1000)
+
+        // SVG y-coordinates must strictly satisfy top < middle < bottom
+        let svg = SVGExporter.exportSVG(for: doc)
+        func extractTextY(_ label: String) -> Double? {
+            let pattern = #"y="([0-9.]+)"[^>]*>"# + NSRegularExpression.escapedPattern(for: label)
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: svg, range: NSRange(svg.startIndex..., in: svg)),
+                  let range = Range(match.range(at: 1), in: svg) else { return nil }
+            return Double(svg[range])
+        }
+        let yTop = try #require(extractTextY("Top Header"))
+        let yMid = try #require(extractTextY("Mid Label"))
+        let yBot = try #require(extractTextY("Bottom Footer"))
+        #expect(yTop < yMid)
+        #expect(yMid < yBot)
+
+        // Excalidraw bidirectional verticalAlign preservation
+        let exData = try ExcalidrawCodec.exportData(from: doc)
+        let imported = try ExcalidrawCodec.importDocument(from: exData, title: "Reimported")
+        #expect(imported.elements.first { $0.text == "Top Header" }?.textVerticalAlignment == .top)
+        #expect(imported.elements.first { $0.text == "Mid Label" }?.textVerticalAlignment == .middle)
+        #expect(imported.elements.first { $0.text == "Bottom Footer" }?.textVerticalAlignment == .bottom)
+    }
+
+    @Test("Forward-compatible schema preserves unknown future element kinds, nested groupIDs, parentID, textColor, and page metadata")
+    @MainActor
+    func forwardCompatibleSchemaAndNestedGroups() throws {
+        let legacyGroupID = UUID()
+        let parentFrameID = UUID()
+        let pageID = UUID()
+        let docID = UUID()
+        let knownElID = UUID()
+
+        let futureJSON = """
+        {
+          "schemaVersion": 4,
+          "id": "\(docID.uuidString)",
+          "title": "Future Board",
+          "renderStyle": "futureWatercolor",
+          "background": "hexGrid",
+          "themePreset": "hologram",
+          "activePageID": "\(pageID.uuidString)",
+          "pages": [
+            {
+              "id": "\(pageID.uuidString)",
+              "name": "Page 1",
+              "metadata": { "slideIndex": 1, "speakerNote": "Demo" },
+              "viewport": { "offset": { "x": 0, "y": 0 }, "zoom": 1.0 },
+              "elements": [
+                {
+                  "id": "\(knownElID.uuidString)",
+                  "kind": "rectangle",
+                  "frame": { "x": 10, "y": 20, "width": 160, "height": 90 },
+                  "text": "Legacy Grouped Node",
+                  "groupID": "\(legacyGroupID.uuidString)",
+                  "parentID": "\(parentFrameID.uuidString)",
+                  "textColor": { "hex": "#1E1E24" },
+                  "semanticRole": "quantumRouter",
+                  "fillStyle": "watercolor"
+                },
+                {
+                  "id": "\(UUID().uuidString)",
+                  "kind": "codeBlock3D",
+                  "frame": { "x": 200, "y": 20, "width": 240, "height": 120 },
+                  "code": "print('future')"
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let decoded = try BoardDocument.decodeJSON(from: Data(futureJSON.utf8))
+        #expect(decoded.renderStyle == .sketchy)
+        #expect(decoded.background == .dots)
+        #expect(decoded.themePreset == .paper)
+        #expect(decoded.pages.count == 1)
+        #expect(decoded.pages[0].metadata["speakerNote"]?.stringValue == "Demo")
+        #expect(decoded.pages[0].elements.count == 1)
+        #expect(decoded.pages[0].unknownElements.count == 1)
+
+        let el = decoded.pages[0].elements[0]
+        #expect(el.textVerticalAlignment == .middle)
+        #expect(el.textColor?.hex == "#1E1E24")
+        #expect(el.groupIDs == [legacyGroupID])
+        #expect(el.groupID == legacyGroupID)
+        #expect(el.parentID == parentFrameID)
+        #expect(el.semanticRole == nil)
+        #expect(el.fillStyle == .hachure)
+
+        // Round-trip save must NOT lose the future unknown element!
+        let reencoded = try decoded.encodeJSON()
+        let reencodedStr = String(decoding: reencoded, as: UTF8.self)
+        #expect(reencodedStr.contains("codeBlock3D"))
+        let redecoded = try BoardDocument.decodeJSON(from: reencoded)
+        #expect(redecoded.pages[0].unknownElements.count == 1)
+
+        // Nested group / ungroup in BoardStore peels one level at a time
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("noda-groups-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let store = BoardStore(workspace: WorkspaceManager(rootURL: tmpDir))
+        let a = CanvasElement(kind: .rectangle, frame: Rect2D(x: 0, y: 0, width: 80, height: 50), text: "A")
+        let b = CanvasElement(kind: .rectangle, frame: Rect2D(x: 100, y: 0, width: 80, height: 50), text: "B")
+        let c = CanvasElement(kind: .rectangle, frame: Rect2D(x: 200, y: 0, width: 80, height: 50), text: "C")
+        store.document.elements = [a, b, c]
+
+        store.selectedIDs = [a.id, b.id]
+        store.groupSelectedElements()
+        let innerGid = store.document.element(withID: a.id)?.groupID
+        #expect(innerGid != nil)
+
+        store.selectedIDs = [a.id, b.id, c.id]
+        store.groupSelectedElements()
+        #expect(store.document.element(withID: a.id)?.groupIDs.count == 2)
+        #expect(store.document.element(withID: c.id)?.groupIDs.count == 1)
+
+        // Ungrouping peels only the outer group, preserving inner A+B group!
+        store.ungroupSelectedElements()
+        #expect(store.document.element(withID: a.id)?.groupIDs == [innerGid!])
+        #expect(store.document.element(withID: c.id)?.groupIDs.isEmpty == true)
+    }
 }
